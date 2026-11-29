@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RAMPS, rampColors, numericValues, isNumericField, classBreaks, classOf, classLabels, classCounts, histogram,
-  categories, EMPTY_CATEGORY, JENKS_SAMPLE
+  categories, EMPTY_CATEGORY, JENKS_SAMPLE, PALETTES, paletteColor
 } from '../src/lib/classify.js';
 
 const feats = values => values.map(v => ({ properties: { v } }));
@@ -92,4 +92,12 @@ test('categorías: valores únicos con recuento, numéricas en orden numérico y
   assert.deepEqual(categories(feats(['b', 'a', 'b', null]), 'v'),
     [{ value: 'a', count: 1 }, { value: 'b', count: 2 }, { value: EMPTY_CATEGORY, count: 1 }]);
   assert.deepEqual(categories(feats([10, 9, 100]), 'v').map(c => c.value), ['9', '10', '100']);
+});
+
+test('con más categorías que colores en la paleta, cada categoría tiene un color distinto', () => {
+  const pal = PALETTES.qgis.colors;
+  const colores = Array.from({ length: 100 }, (_, i) => paletteColor(pal, i));
+  assert.deepEqual(colores.slice(0, pal.length), pal);
+  assert.equal(new Set(colores).size, 100);
+  assert.ok(colores.every(c => /^#[0-9a-f]{6}$/.test(c)));
 });

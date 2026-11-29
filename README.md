@@ -9,7 +9,7 @@ Geoportal para reunir, revisar, consultar y publicar con control la información
 ![Django 5.2](https://img.shields.io/badge/Django-5.2-0c4b33)
 ![PostGIS 3.4](https://img.shields.io/badge/PostGIS-3.4-336791)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ed)
-![Pruebas](https://img.shields.io/badge/pruebas-57%20web%20%C2%B7%20125%20backend-informational)
+![Pruebas](https://img.shields.io/badge/pruebas-58%20web%20%C2%B7%20125%20backend-informational)
 ![Licencia](https://img.shields.io/badge/licencia-sin%20definir-lightgrey)
 
 > Este repositorio es una implementación de desarrollo. No es el repositorio oficial de la UACAM ni del CEDESU.
@@ -630,7 +630,7 @@ Interfaz, desde `web/`:
 npm test
 ```
 
-Son 57 pruebas unitarias con `node --test`, sin dependencias adicionales:
+Son 58 pruebas unitarias con `node --test`, sin dependencias adicionales:
 
 | Archivo | Qué cubre |
 |---|---|
@@ -643,7 +643,7 @@ Son 57 pruebas unitarias con `node --test`, sin dependencias adicionales:
 | `gps-layer.test.js` | Conversión de puntos a capa. |
 | `point-ids.test.js` | Identificadores de punto válidos y únicos. |
 | `basemap-style.test.js` | Fuentes del estilo de MapTiler cambiadas por las del sitio y URL del estilo. |
-| `classify.test.js` | Métodos de clasificación de la simbología (intervalo igual, cuantil, Jenks, desviación estándar, cortes redondeados), rampas, etiquetas, histograma y categorías. |
+| `classify.test.js` | Métodos de clasificación de la simbología (intervalo igual, cuantil, Jenks, desviación estándar, cortes redondeados), rampas, etiquetas, histograma, categorías y colores distintos por categoría. |
 
 Servicio de publicación, desde `backend/` con Docker:
 

@@ -206,7 +206,7 @@ export function histogram(sortedValues, bins = 24) {
 }
 
 /* ---------------- categorías ---------------- */
-export const MAX_CATEGORIES = 60;
+export const MAX_CATEGORIES = 100;
 export const EMPTY_CATEGORY = '(sin valor)';
 export const categoryKey = v => (v === null || v === undefined || v === '' ? EMPTY_CATEGORY : String(v));
 
@@ -224,4 +224,16 @@ export function categories(features, field) {
   return keys.map(value => ({ value, count: counts.get(value) }));
 }
 
-export const paletteColor = (palette, i) => palette[i % palette.length];
+/* Color de la categoría i: primero los de la paleta; después, colores distintos repartidos por el círculo cromático
+   (ángulo áureo), para que dos categorías no compartan color aunque haya muchas */
+export function paletteColor(palette, i) {
+  if (i < palette.length) return palette[i];
+  const h = ((i - palette.length) * 137.508 + 23) % 360;
+  const l = [52, 40, 64][i % 3], sat = [62, 70, 55][(i >> 1) % 3];
+  const a = (sat / 100) * Math.min(l / 100, 1 - l / 100);
+  const f = n => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
