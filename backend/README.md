@@ -51,6 +51,19 @@ de la base es fija y `DEBUG` está activo.
 
 ## Puesta en marcha (desarrollo, sin Docker)
 
+Antes hay que tener en el equipo las bibliotecas geográficas, que `pip` no instala:
+
+- **GDAL 3.9 o superior y GEOS.** En Debian 13 (trixie): `apt install gdal-bin`. En Windows, con
+  [OSGeo4W](https://trac.osgeo.org/osgeo4w/) o conda-forge, y se indican las rutas con `GEOPORTAL_GDAL_LIBRARY_PATH`
+  y `GEOPORTAL_GEOS_LIBRARY_PATH` (por ejemplo `C:/OSGeo4W/bin/gdal310.dll` y `C:/OSGeo4W/bin/geos_c.dll`).
+- **Una base espacial**, una de dos:
+  - SpatiaLite (lo que se usa sin `GEOPORTAL_DATABASE_URL`): `apt install libsqlite3-mod-spatialite`; en Windows viene
+    con OSGeo4W y se indica con `GEOPORTAL_SPATIALITE_LIBRARY_PATH` (`C:/OSGeo4W/bin/mod_spatialite.dll`).
+  - PostGIS: definir `GEOPORTAL_DATABASE_URL=postgresql://...` e instalar `requirements-prod.txt` (trae psycopg).
+
+Sin estas bibliotecas Django se detiene con «Could not find the GDAL library». Si no quieres instalarlas, usa Docker
+(sección anterior).
+
 Desde `backend/`:
 
 ```bash

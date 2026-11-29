@@ -204,7 +204,7 @@ VITE_API_BASE=/api npm run build
 ```
 
 2. Servir `web/dist` con nginx e incluir [deploy/nginx-seguridad.conf](deploy/nginx-seguridad.conf) dentro del bloque `server` con TLS. Ese archivo define las cabeceras de seguridad, la compresión estática y el proxy de `/api` a `127.0.0.1:8000`.
-3. Instalar el servicio de publicación con gunicorn en `127.0.0.1:8000` y PostgreSQL, según [backend/README.md](backend/README.md#producción).
+3. Instalar el servicio de publicación con gunicorn en `127.0.0.1:8000`, PostgreSQL con PostGIS 3 y GDAL 3.9 o superior, según [backend/README.md](backend/README.md#producción).
 
 Advertencias:
 
@@ -417,7 +417,7 @@ Limitaciones actuales:
 - **Una capa publicada con acceso «Interna» se muestra igual en modo local.** Filtrar por acceso corresponde al servidor.
 - **Las ediciones del catálogo y la simbología se guardan solo en el navegador.**
 - **Sin segundo factor de acceso.** La interfaz lo admite, pero el servicio todavía no lo pide.
-- **No probado fuera de la integración continua:** PostgreSQL, gunicorn y el despliegue con TLS.
+- **No probado fuera de la integración continua:** PostgreSQL con PostGIS, gunicorn y el despliegue con TLS. Se probó en local con Docker (`backend/docker-compose.yml`).
 - **Capas de ejemplo.** Las de `web/public/data/` son de ejemplo; la de climas cita a CONABIO y las de municipios y entidades tienen su procedencia por documentar.
 - GeoPackage y GeoTIFF solo se validan en el navegador; no se previsualizan.
 - No hay pruebas automatizadas de las vistas de la interfaz ni de integración con navegador.
