@@ -24,6 +24,7 @@ import { startTask, showToast, ui } from './ui.js';
 import { START_BOUNDS, STATE_BOUNDS, formatCoord, scaleDenominator, niceScale, geodesicArea, fmtLen, fmtArea } from '../lib/geo.js';
 import { safePhotoURL, fmtDay } from '../lib/format.js';
 import { CFG } from '../config.js';
+import { adaptarFuentes, urlDelEstilo } from '../lib/basemap-style.js';
 
 /* ---------------- mapas base ---------------- */
 export const BASEMAPS = {
@@ -34,11 +35,12 @@ export const BASEMAPS = {
   topo: { urls: ['a', 'b', 'c'].map(s => `https://${s}.tile.opentopomap.org/{z}/{x}/{y}.png`), maxZoom: 17, attributions: '© <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA), datos © OpenStreetMap' }
 };
 
-/* Estilo propio sin límites administrativos, solo si se configuró la clave y el estilo de MapTiler */
+/* Estilo propio sin límites administrativos, solo si se configuró la clave y el estilo de MapTiler.
+   Es un estilo vectorial (style.json): el plan gratuito de MapTiler no da teselas PNG de los mapas propios.
+   OpenLayers lo dibuja con ol-mapbox-style. */
 if (CFG.mapStyle.key && CFG.mapStyle.id) {
   BASEMAPS.limpio = {
-    url: `https://api.maptiler.com/maps/${encodeURIComponent(CFG.mapStyle.id)}/{z}/{x}/{y}.png?key=${encodeURIComponent(CFG.mapStyle.key)}`,
-    maxZoom: 19,
+    style: urlDelEstilo(CFG.mapStyle.id, CFG.mapStyle.key),
     attributions: '© <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">MapTiler</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a>'
   };
 }
@@ -67,6 +69,7 @@ let map = null;
 let baseLayer = null;
 let dblZoom = null;
 let netCount = { errors: 0, loaded: 0 };
+let vectorBase = null, vectorBasePromise = null;
 const sources = {};
 const gpsById = new Map();
 
@@ -166,13 +169,8 @@ function setNet(state, text) { mapState.net.state = state; mapState.net.text = t
 addEventListener('offline', () => setNet('err', 'Sin conexión a internet'));
 addEventListener('online', () => setNet('', 'Mapa base: en línea'));
 
-export function setBasemap(name) {
-  const def = BASEMAPS[name];
-  if (!def || !baseLayer) return;
-  mapState.base = name;
-  netCount = { errors: 0, loaded: 0 };
-  setNet('idle', 'Mapa base: cargando…');
-  const source = new XYZ({ url: def.url, urls: def.urls, maxZoom: def.maxZoom, attributions: def.attributions, crossOrigin: 'anonymous' });
+/* Estado de la red según las teselas que cargan o fallan (raster o vectoriales) */
+function watchTiles(source) {
   source.on('tileloadend', () => {
     netCount.loaded++;
     if (navigator.onLine) setNet(netCount.errors > netCount.loaded ? 'warn' : '', netCount.errors > 3 ? 'Mapa base: carga parcial' : 'Mapa base: en línea');
@@ -181,6 +179,51 @@ export function setBasemap(name) {
     netCount.errors++;
     if (netCount.errors > 3) setNet(netCount.loaded ? 'warn' : 'err', netCount.loaded ? 'Mapa base: carga parcial' : 'Mapa base: sin respuesta');
   });
+}
+
+/* Capa vectorial del estilo de MapTiler: se pide el style.json, se cambian sus fuentes por la del sitio y se aplica */
+async function loadVectorBase(def) {
+  const response = await fetch(def.style, { credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin' });
+  if (!response.ok) throw new Error(`MapTiler respondió ${response.status}`);
+  const style = adaptarFuentes(await response.json());
+  /* Se carga solo si hay estilo de MapTiler: así quien no lo usa no descarga ol-mapbox-style */
+  const [{ default: VectorTileLayer }, { applyStyle, applyBackground }] = await Promise.all([
+    import('ol/layer/VectorTile.js'), import('ol-mapbox-style')
+  ]);
+  const layer = new VectorTileLayer({ declutter: true, zIndex: 0, visible: false });
+  await applyStyle(layer, style, { styleUrl: def.style });
+  await applyBackground(layer, style);
+  const source = layer.getSource();
+  if (source && def.attributions) source.setAttributions(def.attributions);
+  if (source) watchTiles(source);
+  map.addLayer(layer);
+  return layer;
+}
+
+export function setBasemap(name) {
+  const def = BASEMAPS[name];
+  if (!def || !baseLayer) return;
+  mapState.base = name;
+  netCount = { errors: 0, loaded: 0 };
+  setNet('idle', 'Mapa base: cargando…');
+  if (def.style) {
+    baseLayer.setVisible(false);
+    vectorBasePromise ||= loadVectorBase(def).then(layer => (vectorBase = layer));
+    vectorBasePromise.then(layer => {
+      layer.setVisible(mapState.base === name);
+      if (mapState.base === name && navigator.onLine) setNet('', 'Mapa base: en línea');
+    }).catch(() => {
+      vectorBasePromise = null;
+      if (mapState.base !== name) return;
+      showToast('error', 'No se pudo cargar el mapa base sin límites', 'Se muestra el fondo claro. Revisa la clave de MapTiler y sus orígenes permitidos.');
+      setBasemap('claro');
+    });
+    return;
+  }
+  vectorBase?.setVisible(false);
+  baseLayer.setVisible(true);
+  const source = new XYZ({ url: def.url, urls: def.urls, maxZoom: def.maxZoom, attributions: def.attributions, crossOrigin: 'anonymous' });
+  watchTiles(source);
   baseLayer.setSource(source);
 }
 
