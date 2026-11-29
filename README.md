@@ -9,7 +9,7 @@ Geoportal para reunir, revisar, consultar y publicar con control la información
 ![Node >= 20.19](https://img.shields.io/badge/Node-%E2%89%A5%2020.19-339933)
 ![Django 5.2](https://img.shields.io/badge/Django-5.2-0c4b33)
 ![Python >= 3.12](https://img.shields.io/badge/Python-%E2%89%A5%203.12-3776ab)
-![Pruebas](https://img.shields.io/badge/pruebas-41%20web%20%C2%B7%2091%20backend-informational)
+![Pruebas](https://img.shields.io/badge/pruebas-41%20web%20%C2%B7%20125%20backend-informational)
 ![Licencia](https://img.shields.io/badge/licencia-sin%20definir-lightgrey)
 
 > Este repositorio es una implementación de desarrollo. No es el repositorio oficial de la UACAM ni del CEDESU.
@@ -25,7 +25,7 @@ Lo que lo distingue:
 - **Procedencia visible.** Cada dato de la ficha indica si viene del archivo, es una sugerencia o un valor por defecto.
 - **Sin instalación para quien consulta.** Funciona en el navegador, en escritorio y en celular.
 
-Estado actual: la **interfaz está completa**. El **servicio de publicación** (Django, en `backend/`) ya cubre **sesiones con roles y los puntos de campo compartidos**; las cargas, la revisión en el servidor y la publicación están pendientes. Ver [Limitaciones y hoja de ruta](#limitaciones-y-hoja-de-ruta).
+Estado actual: la **interfaz está completa**. El **servicio de publicación** (Django, en `backend/`) ya cubre **sesiones con roles, los puntos de campo compartidos y la recepción de cargas** con revisión automática (ClamAV y GDAL); la revisión por la administración y la publicación están pendientes (fase E). Ver [Limitaciones y hoja de ruta](#limitaciones-y-hoja-de-ruta).
 
 ## Índice
 
@@ -94,20 +94,25 @@ flowchart LR
   NGINX["nginx: sitio estático y proxy /api"]
   subgraph SRV["Servicio de publicación (Django)"]
     API["Sesiones y roles · Puntos de campo"]
-    PEND["Cargas, revisión y capas (pendiente)"]
+    CARGAS["Cargas: cuarentena y revisión automática"]
+    PEND["Publicación y capas (pendiente, fase E)"]
   end
   REDIS[("Redis: cola de tareas")]
-  WORKER["Worker Celery (cargas, fase D)"]
+  WORKER["Worker Celery: ClamAV, contenido y GDAL"]
+  CLAM["ClamAV (clamd)"]
   DB[("PostgreSQL + PostGIS")]
   FOTOS[("Carpeta de datos: fotografías")]
   TILES["Teselas: OpenStreetMap, Esri, OpenTopoMap"]
   NAV -->|"HTTPS"| NGINX
   NGINX -->|"/api"| API
+  NGINX -->|"/api/cargas"| CARGAS
   API --> DB
   API --> FOTOS
-  API -->|"tareas"| REDIS
+  CARGAS --> DB
+  CARGAS -->|"tareas"| REDIS
   REDIS --> WORKER
   WORKER --> DB
+  WORKER --> CLAM
   OL -->|"teselas del mapa base"| TILES
 ```
 
@@ -271,10 +276,10 @@ Todas las rutas cuelgan de `/api` (`VITE_API_BASE`). La columna **Estado** indic
 | GET | `/capas` | Capas publicadas con su ficha. | Pendiente |
 | GET | `/capas/<id>.geojson` | Geometría de una capa publicada. | Pendiente |
 | PUT | `/capas/<id>/estilo` | Guarda la simbología de una capa (`{ "simbologia": {...} }`). | Pendiente |
-| GET | `/cargas?estado=` | Cargas, filtradas por estado, con totales. | Pendiente |
-| POST | `/cargas/` | Envía una capa (multipart: archivos, `capa`, `clave`, `sha256`, `estudio`, `crs`, `mapeo`, `modo`). | Pendiente |
-| GET | `/cargas/<id>` | Detalle de una carga. | Pendiente |
-| GET | `/cargas/<id>/geojson` | Vista previa de la carga. | Pendiente |
+| GET | `/cargas?estado=` | Cargas, filtradas por estado, con totales. | Hecho (fase D) |
+| POST | `/cargas/` | Envía una capa (multipart: archivos, `capa`, `clave`, `sha256`, `estudio`, `crs`, `mapeo`, `modo`). | Hecho (fase D) |
+| GET | `/cargas/<id>` | Detalle de una carga. | Hecho (fase D) |
+| GET | `/cargas/<id>/geojson` | Vista previa de la carga. | Hecho (fase D) |
 | POST | `/cargas/<id>/estado` | Cambia el estado (`estado`, `nota`). | Pendiente |
 | DELETE | `/cargas/<id>` | Elimina una carga archivada. | Pendiente |
 
@@ -364,7 +369,7 @@ Servicio de publicación, desde `backend/`:
 .venv/Scripts/python manage.py test
 ```
 
-Son 91 pruebas: sesiones, bloqueo por intentos, roles, CSRF, bitácora, puntos, lotes, fotografías, geometría PostGIS y tareas con Redis ([detalle](backend/README.md#pruebas)).
+Son 125 pruebas: sesiones, bloqueo por intentos, roles, CSRF, bitácora, puntos, lotes, fotografías, geometría PostGIS, tareas con Redis, cargas (formatos, rechazos y conversión con GDAL) y antivirus ([detalle](backend/README.md#pruebas)).
 
 No hay pruebas automatizadas de las vistas de la interfaz ni de integración con navegador. La integración continua ejecuta `npm run verify` y las pruebas del servicio contra PostgreSQL 16 con PostGIS en cada push y pull request a `main` ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
@@ -417,23 +422,24 @@ No hay pruebas automatizadas de las vistas de la interfaz ni de integración con
 
 Limitaciones actuales:
 
-- **El servicio de publicación cubre solo sesiones y puntos de campo.** Aún no hay cargas en el servidor, segunda validación de archivos, antivirus, capas publicadas ni filtro por acceso.
+- **El servidor recibe y revisa las cargas, pero aún no las publica.** La revisión automática (ClamAV, contenido y GDAL) está hecha; faltan los cambios de estado por la administración, las capas publicadas y el filtro por acceso (fase E).
 - **La revisión y la publicación solo funcionan en modo local de desarrollo** y viven únicamente en la pestaña.
 - **Una capa publicada con acceso «Interna» se muestra igual en modo local.** Filtrar por acceso corresponde al servidor.
 - **Las ediciones del catálogo y la simbología se guardan solo en el navegador.**
 - **Sin segundo factor de acceso.** La interfaz lo admite, pero el servicio todavía no lo pide.
-- **No probado fuera de la integración continua:** PostgreSQL con PostGIS, gunicorn y el despliegue con TLS. Se probó en local con Docker (`backend/docker-compose.yml`).
+- **No probado fuera de la integración continua:** PostgreSQL con PostGIS, ClamAV como servicio, gunicorn y el despliegue con TLS. Se probó en local con Docker (`backend/docker-compose.yml`).
 - **Capas de ejemplo.** Las de `web/public/data/` son de ejemplo; la de climas cita a CONABIO y las de municipios y entidades tienen su procedencia por documentar.
-- GeoPackage y GeoTIFF solo se validan en el navegador; no se previsualizan.
+- GeoPackage y GeoTIFF ya los lee el servidor; la vista previa de GeoTIFF llegará al publicar rásteres.
 - No hay pruebas automatizadas de las vistas de la interfaz ni de integración con navegador.
 
-Hoja de ruta del servicio, en orden (las fases 0 a 2 ya están hechas):
+Hoja de ruta del servicio, según el documento de arquitectura (`docs/pendientes-y-plan-arquitectura.pdf`). Hechas:
+fases 0 a 2, C (GeoDjango y PostGIS) y D (cargas en cuarentena, Redis y Celery, ClamAV y GDAL).
 
-1. Fase 3 · Recepción de cargas en cuarentena con su ficha validada.
-2. Fase 4 · Segunda revisión automática: firmas, ZIP, XML, Shapefile, antivirus y conversión con GDAL.
-3. Fase 5 · Revisión y publicación: transiciones por rol, versiones, bitácora permanente, capas publicadas y filtro por acceso.
-4. Fase 6 · Endurecimiento y despliegue: TLS, respaldos, límites de peticiones y guía de operación; excluir el flujo de revisión local del build.
-5. Fase 7 · Cuentas reales, primeros estudios del Centro y capacitación.
+1. Fase E · Revisión y publicación: transiciones por rol, publicación atómica que archiva la versión anterior, `/capas`
+   con filtro por acceso, eliminación de archivadas; conectar la pantalla Revisión y retirar el modo local del build.
+2. Fase F · Teselas MVT con Martin, solo de datos publicados, con caché en nginx.
+3. Fase G · Operación y entrega: TLS, respaldos, monitoreo, segundo factor, guía de operación y pruebas de aceptación.
+4. Fases A y B · Medición y renderizado con capas pesadas reales de CEDESU (no dependen del servidor).
 6. Definir la licencia del proyecto y documentar la procedencia de las capas de ejemplo.
 
 Fuera de alcance en esta etapa: análisis especializados sobre los mapas, registro de recorridos y conexión con sistemas de otras instituciones.

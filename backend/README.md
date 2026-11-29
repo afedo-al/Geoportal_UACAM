@@ -1,6 +1,6 @@
 # Servicio de publicación de DeltaMap-CEDESU
 
-API en Django que respalda la interfaz de `web/`. Esta primera entrega cubre las fases 0 a 2 del plan:
+API en Django que respalda la interfaz de `web/`. Las fases 0 a 2 son del plan original; C y D, del documento de arquitectura:
 
 | Fase | Qué incluye | Estado |
 |---|---|---|
@@ -8,8 +8,8 @@ API en Django que respalda la interfaz de `web/`. Esta primera entrega cubre las
 | 1 · Sesiones y roles | Entrar y salir, roles `admin` e `investigador`, bloqueo por intentos, bitácora | Hecha |
 | 2 · Puntos de campo | Alta, edición y baja de puntos, importación por lote, fotografías | Hecha |
 | C · GeoDjango y PostGIS (documento de arquitectura) | La ubicación del punto es una geometría `Point` SRID 4326 con índice espacial; la API sigue enviando `lat` y `lon` | Hecha |
-| D · Preparación: Redis y Celery | Cola de tareas en Redis, worker de Celery, solo mensajes JSON, chequeo de despliegue que exige Redis | Hecha (aún sin tareas de cargas) |
-| 3 a 7 | Cargas, segunda revisión, publicación, despliegue y aceptación | Pendientes |
+| D · Cargas y procesamiento | Redis y Celery; recepción en cuarentena con Django REST Framework, ClamAV, verificación del contenido, lectura y conversión a WGS 84 con GDAL/OGR, entidades en PostGIS, reporte por capa y vista previa | Hecha |
+| E a G | Revisión y publicación (cambios de estado, `/capas`), teselas MVT con Martin, despliegue y aceptación | Pendientes |
 
 ## Requisitos
 
@@ -26,13 +26,13 @@ API en Django que respalda la interfaz de `web/`. Esta primera entrega cubre las
 
 ## Puesta en marcha con Docker (recomendada)
 
-Con Docker Desktop no hace falta instalar GDAL, GEOS, PostgreSQL ni Redis en el equipo. Desde `backend/`:
+Con Docker Desktop no hace falta instalar GDAL, GEOS, PostgreSQL, Redis ni ClamAV en el equipo. Desde `backend/`:
 
 ```bash
 docker compose up -d
 ```
 
-Levanta PostGIS 16 (en `127.0.0.1:5433`), Redis (sin puerto publicado), un worker de Celery y el servicio en
+Levanta PostGIS 16 (en `127.0.0.1:5433`), Redis y ClamAV (sin puerto publicado), un worker de Celery y el servicio en
 `http://127.0.0.1:8000`, con el código montado para que los
 cambios se vean al momento. Migrar, crear una cuenta y correr las pruebas:
 
@@ -47,6 +47,10 @@ docker compose run --rm api python manage.py crear_usuario maria --rol admin --n
 ```bash
 docker compose run --rm api python manage.py test
 ```
+
+La primera vez ClamAV descarga sus firmas (unos minutos, ~300 MB); mientras tanto el worker reintenta las cargas. La
+cuarentena y las fotografías van a un volumen de Docker (`datos`), no al disco de Windows, para que el antivirus del
+equipo no bloquee los archivos antes que ClamAV.
 
 Para comprobar que el worker recibe tareas por Redis (responde `pong` en `docker compose logs worker`):
 
@@ -118,7 +122,7 @@ En Git Bash para Windows antepón `MSYS_NO_PATHCONV=1` a ese último comando: si
 .venv/Scripts/python manage.py test
 ```
 
-Son 91 pruebas. Cubren:
+Son 125 pruebas. Cubren:
 
 | Área | Qué se prueba |
 |---|---|
@@ -128,9 +132,14 @@ Son 91 pruebas. Cubren:
 | Cuentas | Comando `crear_usuario`: rol, contraseña débil, usuario o correo repetidos. |
 | Puntos | Acceso solo con sesión, ids del servidor, valores por omisión, validación de coordenadas, altitud, fecha, hora y textos, edición parcial, permisos por autor o administración, lote de todo o nada. |
 | Tareas | La tarea de prueba se ejecuta; solo JSON (nunca pickle); sin Redis corren en el proceso y con Redis van al worker; Redis responde; el chequeo de despliegue avisa sin Redis; una URL de Redis inválida impide arrancar. |
+| Cargas: recepción | Sesión y cabecera, errores en JSON, respuesta del contrato, cuarentena con permisos `0700`/`0600`, ficha incompleta o con valores fuera de lista, nombres peligrosos (rutas, doble extensión, caracteres de dirección), combinaciones de archivos, huella SHA-256, límite de tamaño, versiones y capa nueva, quién ve cada carga, totales, filtro y vista previa. |
+| Cargas: formatos | GeoJSON, Shapefile en UTM (con `.prj`, con sistema declarado y sin ninguno), ZIP con Shapefile, KML, GPX, CSV con columnas UTM (fórmulas neutralizadas), GeoPackage, Excel y GeoTIFF; geometría inválida reparada; coordenadas imposibles. |
+| Cargas: rechazos | ZIP con rutas `../`, programas, ZIP anidados y bombas; KML con DOCTYPE (XXE) o raíz falsa; contenido que no corresponde a la extensión (programas, HTML, GeoPackage falso, JSON roto). |
+| Antivirus | Archivo con la firma de prueba EICAR (se borra de la cuarentena), sin ClamAV configurado, ClamAV caído, el cliente habla con clamd, aviso de despliegue sin ClamAV y, con el ClamAV de Compose, detección real de EICAR. |
 | Fotografías | PNG, JPEG y WebP; tipo declarado contra contenido; SVG, HTML, GIF y enlaces externos rechazados; límite de 2 MB y de resolución; metadatos EXIF eliminados; conservar, quitar y reemplazar; borrado del archivo. |
 
 La integración continua corre las mismas pruebas contra PostgreSQL 16 con PostGIS 3.4 y Redis 7.4, y comprueba que no falten migraciones.
+Ahí el antivirus se prueba con un clamd falso que habla el mismo protocolo; la prueba con ClamAV real corre en Compose.
 Las pruebas de geometría cubren el guardado como punto WGS 84, la edición parcial de coordenadas, una consulta espacial
 (`ubicacion__within`) y la migración de `lat`/`lon` a geometría en ida y vuelta.
 
@@ -154,6 +163,11 @@ Todo se define con variables de entorno. Hay una plantilla en [.env.example](.en
 | `GEOPORTAL_MAX_BODY_MB` | Tamaño máximo de un cuerpo JSON (un lote con fotos). | `40` |
 | `GEOPORTAL_REDIS_URL` | Cola de tareas en segundo plano: `redis://host:6379/0` (o `rediss://` con TLS). Sin ella las tareas corren dentro de la petición y `check --deploy` avisa (`nucleo.W001`). | Ninguna |
 | `GEOPORTAL_TASK_SOFT_LIMIT_S` | Segundos que puede durar una tarea antes de pedirle que se detenga; un minuto después se corta. | `600` |
+| `GEOPORTAL_CLAMAV_HOST`, `GEOPORTAL_CLAMAV_PORT` | clamd (ClamAV) por TCP para escanear las cargas. Sin él no se escanean y `check --deploy` avisa (`nucleo.W002`). | Ninguno · `3310` |
+| `GEOPORTAL_CLAMAV_TIMEOUT_S` | Segundos de espera de ClamAV por archivo. | `120` |
+| `GEOPORTAL_UPLOAD_MAX_MB`, `GEOPORTAL_UPLOAD_FILE_MAX_MB` | Tamaño máximo de una carga y de cada archivo. nginx admite 410 MB por petición. | `400` · `200` |
+| `GEOPORTAL_UPLOAD_MAX_FEATURES` | Entidades máximas por capa. | `500000` |
+| `GEOPORTAL_ZIP_MAX_UNCOMPRESSED_MB` | Tamaño máximo de un ZIP descomprimido (además, proporción máxima 100:1). | `1024` |
 | `GEOPORTAL_LOG_LEVEL` | Nivel de registro. | `INFO` |
 | `GEOPORTAL_DEMO_USUARIO`, `GEOPORTAL_DEMO_CONTRASENA` | Cuenta que `GET /api/demo` muestra en el diálogo de acceso. Solo con `DEBUG`. | Ninguna |
 
@@ -177,6 +191,25 @@ exigen el token CSRF (cookie `csrftoken`, que deja `GET /api/sesion`) en `X-CSRF
 | DELETE | `/puntos/<id>` | Autor o `admin` | Borra el punto y su fotografía. 204. |
 | POST | `/puntos/lote` | Con sesión | `{ "puntos": [...] }`, hasta 2 000. Todo o nada; la fotografía no válida se descarta y se cuenta en `fotosDescartadas`. |
 | GET | `/puntos/<id>/foto` | Con sesión | La fotografía, con `Content-Security-Policy: sandbox`. |
+| POST | `/cargas/` | Con sesión | Multipart: `archivos`, `capa`, `estudio` (JSON) y, opcionales, `clave`, `modo` (`actualizar` o `nueva`), `sha256`, `crs`, `mapeo`. 201 con `{ id, estado: "recibida", estadoTexto, revision, layerKey, version }`; la revisión automática sigue en el worker. 422 con `campos`; 413 por tamaño. |
+| GET | `/cargas?estado=` | Con sesión | `{ cargas: [...], totales: { estado: n } }`. La administración ve todas; quien investiga, solo las suyas. |
+| GET | `/cargas/<id>` | Autor o `admin` | Detalle con `estudio`, `revision`, `archivos` (nombre, tamaño, huella, antivirus), `historial`, `bbox` (S, N, O, E), `crs`, `geometrias` y `atributos`. |
+| GET | `/cargas/<id>/geojson` | Autor o `admin` | Vista previa simplificada (hasta 20 000 entidades; `truncada` si hay más). 404 si no tiene entidades (por ejemplo, un GeoTIFF). |
+
+Estados de una carga: `recibida` (en cuarentena; la revisa el worker) → `en_revision` (pasó la revisión automática y
+espera a la administración) o `requiere_correccion` (con el motivo en `revision`). Aprobar, publicar y archivar es la fase E.
+
+Revisión automática (worker, tarea `cargas.procesar`):
+
+1. **ClamAV** escanea cada archivo; si encuentra algo, la carga se devuelve y sus archivos se borran.
+2. **Contenido**: cada archivo debe ser lo que dice su extensión (firmas de programas, HTML, ZIP, Shapefile, dBASE,
+   GeoPackage y TIFF); ZIP sin rutas peligrosas, cifrado, programas, anidados ni bombas; KML, GPX y XML sin DOCTYPE ni
+   entidades (XXE); Excel sin macros ni objetos incrustados.
+3. **GDAL/OGR** lee la capa (dentro de un ZIP o KMZ con `/vsizip/`) y toma el sistema de referencia del archivo, el
+   declarado o, si las coordenadas son grados, WGS 84. Convierte a EPSG:4326, quita Z y M, repara las geometrías
+   inválidas con `make_valid` y guarda cada entidad en PostGIS con sus atributos. CSV y Excel usan las columnas X e Y
+   del `mapeo`.
+4. El reporte queda en `revision` como `[nivel, título, detalle]` (`ok`, `info`, `warn`, `err`).
 
 Respuesta de sesión:
 
@@ -231,15 +264,17 @@ pip install -r requirements-prod.txt
 gunicorn config.wsgi --bind 127.0.0.1:8000 --workers 3
 ```
 
-5. Arrancar el worker de Celery con las mismas variables (Redis local, sin exponerlo a la red):
+5. Instalar ClamAV (`apt install clamav-daemon`) con `TCPSocket 3310`, `TCPAddr 127.0.0.1`, `StreamMaxLength 210M`,
+   `MaxFileSize 210M` y `MaxScanSize 1024M` en `clamd.conf`, y definir `GEOPORTAL_CLAMAV_HOST=127.0.0.1`.
+6. Arrancar el worker de Celery con las mismas variables (Redis local, sin exponerlo a la red):
 
 ```bash
 celery -A config worker --loglevel INFO --concurrency 2
 ```
 
-6. nginx reenvía `/api/` a `127.0.0.1:8000` según [deploy/nginx-seguridad.conf](../deploy/nginx-seguridad.conf).
+7. nginx reenvía `/api/` a `127.0.0.1:8000` según [deploy/nginx-seguridad.conf](../deploy/nginx-seguridad.conf).
 
-Pendiente de verificar en un servidor real: gunicorn, el worker de Celery con Redis, PostgreSQL con PostGIS fuera de la integración continua y la configuración con TLS.
+Pendiente de verificar en un servidor real: gunicorn, el worker de Celery con Redis, ClamAV como servicio del sistema, PostgreSQL con PostGIS fuera de la integración continua y la configuración con TLS.
 La guía de operación completa es parte de la fase 6.
 
 ## Estructura
@@ -247,12 +282,13 @@ La guía de operación completa es parte de la fase 6.
 ```text
 backend/
 ├── manage.py
-├── requirements.txt          # Django y Pillow
+├── requirements.txt          # Django, Django REST Framework, Celery con Redis y Pillow
 ├── requirements-prod.txt     # + gunicorn y psycopg (GDAL y GEOS se instalan en el sistema)
-├── Dockerfile, docker-compose.yml  # Desarrollo y pruebas con PostGIS sin instalar nada más
+├── Dockerfile, docker-compose.yml  # Desarrollo y pruebas con PostGIS, Redis y ClamAV sin instalar nada más
 ├── .env.example              # Plantilla de variables (sin secretos)
 ├── config/                   # Configuración, rutas, WSGI y aplicación Celery
-├── nucleo/                   # Errores JSON, cabeceras, bitácora, salud, tarea de prueba y ayudas de pruebas
+├── nucleo/                   # Errores JSON, cabeceras, bitácora, salud, base de DRF, chequeos, tarea de prueba y ayudas de pruebas
 ├── cuentas/                  # Perfil y rol, sesión, bloqueo por intentos, comando crear_usuario
-└── puntos/                   # Modelo, validación, fotografías y vistas de los puntos de campo
+├── puntos/                   # Modelo, validación, fotografías y vistas de los puntos de campo
+└── cargas/                   # Cuarentena, antivirus, lectura con GDAL, tarea del worker y vistas DRF de las cargas
 ```

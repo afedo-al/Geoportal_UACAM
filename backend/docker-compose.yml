@@ -1,4 +1,5 @@
-# Desarrollo local con PostGIS, Redis y un worker de Celery, sin instalar GDAL ni PostgreSQL en el equipo.
+# Desarrollo local con PostGIS, Redis, ClamAV y un worker de Celery, sin instalar GDAL ni PostgreSQL en el equipo.
+# ClamAV descarga sus firmas al arrancar por primera vez (unos minutos); mientras tanto el worker reintenta.
 #   docker compose up -d                              base, Redis, worker y servicio en http://127.0.0.1:8000
 #   docker compose run --rm api python manage.py test pruebas contra PostGIS y Redis
 #   docker compose exec worker celery -A config call nucleo.ping   comprueba que el worker recibe tareas
@@ -34,15 +35,35 @@ services:
       timeout: 5s
       retries: 10
 
+  # Antivirus de las cargas (clamd por TCP 3310, sin puerto publicado). Acepta archivos de hasta 210 MB por envío.
+  clamav:
+    image: clamav/clamav:1.4
+    environment:
+      CLAMD_CONF_StreamMaxLength: 210M
+      CLAMD_CONF_MaxFileSize: 210M
+      CLAMD_CONF_MaxScanSize: 1024M
+    volumes:
+      - clamav:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s
+
   api: &servicio
     build: .
     environment:
       GEOPORTAL_DEBUG: "1"
       GEOPORTAL_DATABASE_URL: postgresql://geoportal:geoportal@db:5432/geoportal
       GEOPORTAL_REDIS_URL: redis://redis:6379/0
-      GEOPORTAL_DATA_DIR: /app/datos
+      GEOPORTAL_CLAMAV_HOST: clamav
+      GEOPORTAL_DATA_DIR: /datos
     volumes:
       - .:/app
+      # Cuarentena y fotografías en un volumen de Docker, no en el disco de Windows: así el antivirus del equipo no
+      # bloquea los archivos antes que ClamAV y los permisos son los de Linux.
+      - datos:/datos
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -50,6 +71,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      clamav:
+        condition: service_started
 
   # Procesa las tareas en segundo plano (fase D: validación y conversión de cargas).
   worker:
@@ -60,3 +83,5 @@ services:
 volumes:
   postgis:
   redis:
+  clamav:
+  datos:

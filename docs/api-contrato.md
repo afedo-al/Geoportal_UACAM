@@ -1,8 +1,10 @@
 # Contrato de la API (lo que la interfaz espera del servidor)
 
 Este documento fija lo que `web/src/` usa, para que el servicio de `backend/` se construya contra el mismo
-contrato. **Ya implementado (fases 0 a 2):** `/salud`, `/sesion`, `/demo` y `/puntos` con lote y fotografías; su
-referencia exacta está en [backend/README.md](../backend/README.md#api-implementada). Lo demás sigue pendiente. **El navegador nunca es la barrera: el servidor repite
+contrato. **Ya implementado:** `/salud`, `/sesion`, `/demo`, `/puntos` con lote y fotografías y, de `/cargas`, la
+recepción, la lista, el detalle y la vista previa (fase D); su referencia exacta está en
+[backend/README.md](../backend/README.md#api-implementada). **Pendiente (fase E):** `POST /cargas/:id/estado`,
+`DELETE /cargas/:id` y `/capas`. **El navegador nunca es la barrera: el servidor repite
 todas las validaciones y comprueba el rol en cada petición.**
 
 Base: `VITE_API_BASE` (mismo origen o HTTPS). Cabeceras: `X-Requested-With: GeoportalCEDESU` y `X-CSRFToken`.
@@ -26,7 +28,11 @@ Base: `VITE_API_BASE` (mismo origen o HTTPS). Cabeceras: `X-Requested-With: Geop
 - `clave` es el identificador estable de la capa (`lib/layer-key.js`). Las versiones de una misma capa la comparten.
 - `modo = actualizar`: la nueva versión reemplaza a la publicada de la misma `clave`; al publicar, la anterior pasa a `archivada`.
 - `modo = nueva`: el servidor genera una clave única (`clave-2`, …) y no archiva nada.
-- Respuesta: `{ id, estado, estadoTexto, revision, layerKey, version }`.
+- Respuesta: `{ id, estado, estadoTexto, revision, layerKey, version }`. El estado inicial es `recibida` (en cuarentena);
+  la revisión automática (ClamAV, contenido y GDAL) la lleva a `en_revision` o a `requiere_correccion`, y la interfaz
+  consulta `GET /cargas/:id` hasta que deja de estar `recibida`.
+- `revision` es una lista de `[nivel, título, detalle]` con nivel `ok`, `info`, `warn` o `err`.
+- Quien investiga ve solo sus cargas; la administración, todas.
 
 `GET /cargas?estado=` → `{ cargas: [...], totales: { estado: n } }`.
 `GET /cargas/:id` → registro con `estudio`, `revision`, `archivos`, `historial`, `layerKey`, `version`, `reemplazaId`.

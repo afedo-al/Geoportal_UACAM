@@ -93,3 +93,5 @@ jobs:
         env:
           GEOPORTAL_SECRET_KEY: solo-para-ci-0123456789-0123456789-0123456789-abcdef
           GEOPORTAL_ALLOWED_HOSTS: geoportal.ejemplo.mx
+          # El chequeo solo revisa la configuración (no se conecta); el cliente de ClamAV se prueba con un clamd falso.
+          GEOPORTAL_CLAMAV_HOST: clamav.ejemplo.mx
