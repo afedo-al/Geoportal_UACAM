@@ -25,6 +25,7 @@ const legend = computed(() => {
     /* Las clases y categorías desmarcadas no se dibujan, así que tampoco van en la leyenda */
     if (model.mode === 'graduated') return { title: cfg.field, items: model.labels.map((t, i) => [model.colors[i], t]).filter((_, i) => !cfg.hiddenClasses.includes(i)) };
     if (model.mode === 'categorized') return { title: cfg.field, items: model.categories.filter(c => !cfg.hiddenCategories.includes(c.value)).slice(0, 20).map(c => [c.color, c.value]) };
+    if (model.mode === 'rules') return { title: cfg.field, items: model.rules.filter(r => r.count && !cfg.hiddenCategories.includes(r.label)).map(r => [r.color, r.label]) };
   }
   return e.value?.def?.legend || null;
 });

@@ -522,6 +522,9 @@ main { height: calc(100dvh - var(--header-h)); min-height: 0; overflow: clip; }
 .symb-table tr.is-off td:not(:first-child) { opacity: 0.45; }
 .symb-swatch { display: block; width: 34px; height: 16px; border: 1.5px solid; border-radius: 2px; }
 .symb-actions { justify-content: flex-end; }
+.symb-actions .symb-restore { margin-right: auto; }
+.symb-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.symb-rule { display: block; margin-top: 2px; font-family: var(--mono); font-size: var(--fs-11); color: var(--text-3); overflow-wrap: anywhere; }
 .map-tip {
   position: relative; padding: 5px 8px; border-radius: var(--r-1); background: var(--navy-950); color: #fff;
   font-family: var(--font); font-size: var(--fs-12); font-weight: 500; white-space: nowrap; box-shadow: var(--sh-pop);

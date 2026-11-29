@@ -205,6 +205,46 @@ export function histogram(sortedValues, bins = 24) {
   return { min, max, counts };
 }
 
+/* ---------------- cortes manuales (simbología original de una capa) ---------------- */
+export const MANUAL = 'manual';
+export const MANUAL_LABEL = 'Manual (original de la capa)';
+
+/* Cortes fijos de la capa. Los extremos abiertos (null) se cierran con el mínimo y el máximo de los datos, para que
+   «menos de 10» y «500 o más» incluyan todos los valores. */
+export function manualBreaks(sortedValues, breaks) {
+  const out = breaks.map(Number);
+  const lo = sortedValues.length ? sortedValues[0] : 0, hi = sortedValues.length ? sortedValues[sortedValues.length - 1] : 0;
+  if (breaks[0] === null || breaks[0] === undefined) out[0] = Math.min(lo, out[1]);
+  const last = breaks.length - 1;
+  if (breaks[last] === null || breaks[last] === undefined) out[last] = Math.max(hi, out[last - 1]);
+  return out;
+}
+
+/* ---------------- reglas (simbología basada en reglas) ---------------- */
+/* Cada regla es { label, color, pattern }: la entidad toma la primera regla cuya expresión regular coincide con el
+   valor del campo; si ninguna coincide, va a «resto». */
+const reglaCache = new Map();
+export function compileRule(pattern) {
+  if (reglaCache.has(pattern)) return reglaCache.get(pattern);
+  let re = null;
+  try { re = new RegExp(pattern); } catch { re = null; }
+  reglaCache.set(pattern, re);
+  return re;
+}
+export function ruleIndex(value, rules) {
+  const texto = value === null || value === undefined ? '' : String(value);
+  for (let i = 0; i < rules.length; i++) {
+    const re = compileRule(rules[i].pattern);
+    if (re && re.test(texto)) return i;
+  }
+  return rules.length;   // resto
+}
+export function ruleCounts(features, field, rules) {
+  const counts = new Array(rules.length + 1).fill(0);
+  features.forEach(f => { counts[ruleIndex(f?.properties?.[field], rules)]++; });
+  return counts;
+}
+
 /* ---------------- categorías ---------------- */
 export const MAX_CATEGORIES = 100;
 export const EMPTY_CATEGORY = '(sin valor)';

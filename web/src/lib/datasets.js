@@ -29,15 +29,18 @@ export const PLACES = [
 const DENS_BREAKS = [10, 25, 100, 500];
 const DENS_COLORS = ['#e3e9f3', '#aec2de', '#6f93c5', '#33609d', '#0b1f3a'];
 const densColor = d => DENS_COLORS[DENS_BREAKS.filter(b => d >= b).length];
+/* Grupos climáticos: nombre, color y expresión sobre CLIMA_TIPO. La misma lista alimenta el estilo del mapa y la
+   simbología «basada en reglas» que muestra el panel (se guarda como texto para poder editarla y persistirla). */
 const CLIMA_GROUPS = [
-  ['Cálido', '#2f8a4a', t => /^A/.test(t)],
-  ['Semicálido', '#9cbf4a', t => /^\(A\)C/.test(t)],
-  ['Templado', '#3d8c9a', t => /^C(?!b'|c)/.test(t)],
-  ['Semifrío y frío', '#7383c2', t => /^(Cb'|Cc|E)/.test(t)],
-  ['Árido y semiárido', '#d6b36a', t => /^BS/.test(t)],
-  ['Muy árido', '#c6763f', t => /^BW/.test(t)]
-];
-const climaGroup = t => CLIMA_GROUPS.find(g => g[2](String(t || ''))) || ['Sin clasificar', '#9aa3ad'];
+  ['Cálido', '#2f8a4a', '^A'],
+  ['Semicálido', '#9cbf4a', '^\\(A\\)C'],
+  ['Templado', '#3d8c9a', "^C(?!b'|c)"],
+  ['Semifrío y frío', '#7383c2', "^(Cb'|Cc|E)"],
+  ['Árido y semiárido', '#d6b36a', '^BS'],
+  ['Muy árido', '#c6763f', '^BW']
+].map(([nombre, color, patron]) => [nombre, color, patron, new RegExp(patron)]);
+const climaGroup = t => CLIMA_GROUPS.find(g => g[3].test(String(t || ''))) || ['Sin clasificar', '#9aa3ad'];
+const DENS_LABELS = DENS_COLORS.map((c, i) => i === 0 ? `Menos de ${DENS_BREAKS[0]}` : i === DENS_BREAKS.length ? `${DENS_BREAKS[i - 1]} o más` : `${DENS_BREAKS[i - 1]} a ${DENS_BREAKS[i]}`);
 const testMeta = o => ({ cat: 'Capa de referencia', estatus: 'Referencia', tipo: 'Vector · Polígonos', escala: '—', palabras: [], access: 'Público', ...o });
 const DATA = `${import.meta.env.BASE_URL}data/`;
 
@@ -48,7 +51,12 @@ export const DATASETS = [
     sym: { t: 'ramp', ramp: DENS_COLORS },
     style: p => ({ color: '#ffffff', weight: 1.2, opacity: 1, fillColor: densColor(+p.DEN || 0), fillOpacity: 0.78 }),
     tip: p => `${p.MUNICIPIO} · ${fmtNum(p['POBLACIÓN'])} hab · ${fmtNum(p.DEN, 1)} hab/km²`,
-    legend: { title: 'Densidad de población, hab/km² (campo DEN)', items: DENS_COLORS.map((c, i) => [c, i === 0 ? `Menos de ${DENS_BREAKS[0]}` : i === DENS_BREAKS.length ? `${DENS_BREAKS[i - 1]} o más` : `${DENS_BREAKS[i - 1]} a ${DENS_BREAKS[i]}`]) },
+    legend: { title: 'Densidad de población, hab/km² (campo DEN)', items: DENS_COLORS.map((c, i) => [c, DENS_LABELS[i]]) },
+    /* La misma simbología, en el formato del panel de simbología: Graduado con cortes manuales */
+    symbology: {
+      mode: 'graduated', field: 'DEN', classification: 'manual', breaks: [null, ...DENS_BREAKS, null], colors: DENS_COLORS,
+      labels: DENS_LABELS, classes: DENS_COLORS.length, color: '#ffffff', weight: 1.2, opacity: 1, fillOpacity: 0.78
+    },
     meta: testMeta({
       id: 'QROO-2015', temas: 'División municipal · Población',
       resumen: 'Límites de los 11 municipios de Quintana Roo con población, superficie y densidad.',
@@ -62,6 +70,7 @@ export const DATASETS = [
     id: 'qgisEntidades', name: 'Entidades federativas', url: `${DATA}mexico_entidades.geojson`, visible: false, zIndex: 406, label: 'NOM_ENT',
     sym: { t: 'poly', c: '#0b1f3a', f: 'transparent' },
     style: () => ({ color: '#0b1f3a', weight: 1.1, opacity: 0.8, fillColor: '#0b1f3a', fillOpacity: 0 }),
+    symbology: { mode: 'single', color: '#0b1f3a', fillColor: '#0b1f3a', weight: 1.1, opacity: 0.8, fillOpacity: 0 },
     tip: p => `${p.NOM_ENT} · ${fmtNum(p['áreakm2'])} km²`,
     meta: testMeta({
       id: 'MEX-ENT', temas: 'División estatal',
@@ -78,6 +87,11 @@ export const DATASETS = [
     style: p => ({ color: '#ffffff', weight: 0.4, opacity: 0.8, fillColor: climaGroup(p.CLIMA_TIPO)[1], fillOpacity: 0.62 }),
     tip: p => `${p.CLIMA_TIPO} · ${climaGroup(p.CLIMA_TIPO)[0]}`,
     legend: { title: 'Grupo climático, agrupado a partir del campo CLIMA_TIPO', items: CLIMA_GROUPS.map(g => [g[1], g[0]]) },
+    /* Basada en reglas: cada grupo es una expresión sobre CLIMA_TIPO; lo que no coincide queda «Sin clasificar» */
+    symbology: {
+      mode: 'rules', field: 'CLIMA_TIPO', rules: CLIMA_GROUPS.map(([label, color, pattern]) => ({ label, color, pattern })),
+      elseLabel: 'Sin clasificar', elseColor: '#9aa3ad', color: '#ffffff', weight: 0.4, opacity: 0.8, fillOpacity: 0.62
+    },
     meta: testMeta({
       id: 'REF-CONABIO-CLIMAS', temas: 'Clima · Clasificación de Köppen modificada por García',
       resumen: 'Tipos de clima de la República Mexicana según la clasificación de Köppen modificada por García, escala 1:1 000 000.',

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RAMPS, rampColors, numericValues, isNumericField, classBreaks, classOf, classLabels, classCounts, histogram,
-  categories, EMPTY_CATEGORY, JENKS_SAMPLE, PALETTES, paletteColor
+  categories, EMPTY_CATEGORY, JENKS_SAMPLE, PALETTES, paletteColor, manualBreaks, ruleIndex, ruleCounts, compileRule
 } from '../src/lib/classify.js';
 
 const feats = values => values.map(v => ({ properties: { v } }));
@@ -100,4 +100,27 @@ test('con más categorías que colores en la paleta, cada categoría tiene un co
   assert.deepEqual(colores.slice(0, pal.length), pal);
   assert.equal(new Set(colores).size, 100);
   assert.ok(colores.every(c => /^#[0-9a-f]{6}$/.test(c)));
+});
+
+test('cortes manuales: los extremos abiertos se cierran con el mínimo y el máximo de los datos', () => {
+  const v = [5.7, 8, 20, 26.7, 156, 1041];
+  const b = manualBreaks(v, [null, 10, 25, 100, 500, null]);
+  assert.deepEqual(b, [5.7, 10, 25, 100, 500, 1041]);
+  assert.deepEqual(classCounts(v, b), [2, 1, 1, 1, 1]);
+  assert.deepEqual(manualBreaks([12, 30], [null, 10, 25, null]), [10, 10, 25, 30]);
+});
+
+test('reglas: la primera que coincide gana y lo demás va a «resto»', () => {
+  const rules = [{ pattern: '^A' }, { pattern: '^\\(A\\)C' }, { pattern: "^C(?!b'|c)" }];
+  assert.equal(ruleIndex('Aw0', rules), 0);
+  assert.equal(ruleIndex('(A)C(w1)', rules), 1);
+  assert.equal(ruleIndex('C(w2)', rules), 2);
+  assert.equal(ruleIndex("Cb'(w2)", rules), 3);
+  assert.equal(ruleIndex(null, rules), 3);
+  assert.deepEqual(ruleCounts([{ properties: { t: 'Aw' } }, { properties: { t: 'BS' } }], 't', rules), [1, 0, 0, 1]);
+});
+
+test('una regla con expresión inválida no rompe la simbología', () => {
+  assert.equal(compileRule('(sin cerrar'), null);
+  assert.equal(ruleIndex('x', [{ pattern: '(sin cerrar' }, { pattern: 'x' }]), 1);
 });

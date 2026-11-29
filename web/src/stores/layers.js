@@ -6,7 +6,8 @@ import { DATASETS, CONTACTO_CEDESU } from '../lib/datasets.js';
 import { store, downloadBlob } from '../lib/format.js';
 import {
   RAMPS, DEFAULT_RAMP, PALETTES, DEFAULT_PALETTE, METHODS, MAX_CATEGORIES, rampColors, numericValues, isNumericField,
-  classBreaks, classOf, classLabels, classCounts, histogram, categories, categoryKey, paletteColor
+  classBreaks, classOf, classLabels, classCounts, histogram, categories, categoryKey, paletteColor,
+  MANUAL, manualBreaks, ruleIndex, ruleCounts, compileRule
 } from '../lib/classify.js';
 import { mapHooks, createVectorLayer, vectorStyle, addLayer, removeLayer, flyToExtent, bboxToExtent } from './map.js';
 import { ui, showToast, startTask, setDock, confirmAction } from './ui.js';
@@ -28,14 +29,37 @@ const featureIndex = new WeakMap();   // entidad de OpenLayers → posición en 
 const featuresOf = new Map();         // id de capa → entidades de OpenLayers, en el orden del GeoJSON
 const pending = new Map();            // id de capa → promesa de descarga
 const STYLE_KEY = 'cedesuLayerStyles';
-/* Simbología al estilo de QGIS: Símbolo único, Categorizado y Graduado (lib/classify.js) */
+/* Simbología al estilo de QGIS: Símbolo único, Categorizado, Graduado y Basado en reglas (lib/classify.js).
+   Cada capa de referencia declara su simbología original (`symbology` en lib/datasets.js) en este mismo formato. */
 const STYLE_FIELDS = ['color', 'fillColor', 'weight', 'opacity', 'fillOpacity', 'pointRadius', 'mode', 'field', 'classes',
-  'classification', 'ramp', 'invert', 'precision', 'palette', 'hiddenClasses', 'hiddenCategories'];
-const MODES = ['single', 'categorized', 'graduated'];
+  'classification', 'ramp', 'invert', 'precision', 'palette', 'hiddenClasses', 'hiddenCategories',
+  'breaks', 'labels', 'colors', 'rules', 'elseLabel', 'elseColor'];
+const MODES = ['single', 'categorized', 'graduated', 'rules'];
 const defaultStyle = {
   color: '#214c7e', fillColor: '#214c7e', weight: 1.5, opacity: 0.95, fillOpacity: 0.22, pointRadius: 5,
   mode: 'single', field: '', classes: 5, classification: 'equal', ramp: DEFAULT_RAMP, invert: false, precision: 0,
-  palette: DEFAULT_PALETTE, hiddenClasses: [], hiddenCategories: []
+  palette: DEFAULT_PALETTE, hiddenClasses: [], hiddenCategories: [],
+  breaks: null, labels: null, colors: null, rules: null, elseLabel: 'Resto', elseColor: '#9aa3ad'
+};
+/* Cortes manuales: de 3 a 10 límites crecientes; los extremos pueden ser null (abiertos) */
+const cleanBreaks = b => {
+  if (!Array.isArray(b) || b.length < 3 || b.length > 10) return null;
+  const nums = b.map((x, i) => ((i === 0 || i === b.length - 1) && x === null ? null : Number(x)));
+  const fijos = nums.filter(x => x !== null);
+  if (fijos.some(x => !Number.isFinite(x)) || fijos.some((x, i) => i > 0 && x <= fijos[i - 1])) return null;
+  return nums;
+};
+const cleanTexts = (a, max) => (Array.isArray(a) && a.length <= max ? a.map(t => String(t ?? '').replace(/[\x00-\x1f]/g, ' ').slice(0, 80)) : null);
+const cleanColors = (a, max) => (Array.isArray(a) && a.length <= max && a.every(c => /^#[0-9a-f]{6}$/i.test(c)) ? [...a] : null);
+/* Reglas: hasta 20, cada una con etiqueta, color y una expresión regular corta que compile */
+const cleanRules = r => {
+  if (!Array.isArray(r) || !r.length || r.length > 20) return null;
+  const out = r.map(x => ({
+    label: String(x?.label ?? '').replace(/[\x00-\x1f]/g, ' ').slice(0, 60),
+    color: /^#[0-9a-f]{6}$/i.test(x?.color) ? x.color : '#9aa3ad',
+    pattern: typeof x?.pattern === 'string' ? x.pattern.slice(0, 80) : ''
+  }));
+  return out.every(x => x.label && x.pattern && compileRule(x.pattern)) ? out : null;
 };
 const savedStyles = store.get(STYLE_KEY, {});
 const clamp = (x, a, b, d) => { const n = Number(x); return Number.isFinite(n) ? Math.max(a, Math.min(b, n)) : d; };
@@ -46,10 +70,19 @@ const cleanStyle = value => {
     if (value && Object.prototype.hasOwnProperty.call(value, k)) out[k] = value[k];
   });
   const s = { ...defaultStyle, ...out };
-  const mode = s.mode === 'density' ? 'graduated' : s.mode;   // «densidad» era el graduado anterior
+  let mode = s.mode === 'density' ? 'graduated' : s.mode;   // «densidad» era el graduado anterior
+  const breaks = cleanBreaks(s.breaks);
+  const rules = cleanRules(s.rules);
+  if (mode === 'rules' && !rules) mode = 'single';
+  const manual = s.classification === MANUAL && !!breaks;
   return {
     ...s,
     mode: MODES.includes(mode) ? mode : 'single',
+    breaks, rules,
+    labels: cleanTexts(s.labels, 9),
+    colors: cleanColors(s.colors, 9),
+    elseLabel: String(s.elseLabel || 'Resto').slice(0, 60),
+    elseColor: isHex(s.elseColor) ? s.elseColor : '#9aa3ad',
     field: typeof s.field === 'string' ? s.field.slice(0, 120) : '',
     color: isHex(s.color) ? s.color : defaultStyle.color,
     fillColor: isHex(s.fillColor) ? s.fillColor : defaultStyle.fillColor,
@@ -57,14 +90,14 @@ const cleanStyle = value => {
     opacity: clamp(s.opacity, 0, 1, defaultStyle.opacity),
     fillOpacity: clamp(s.fillOpacity, 0, 1, defaultStyle.fillOpacity),
     pointRadius: clamp(s.pointRadius, 2, 20, defaultStyle.pointRadius),
-    classes: Math.round(clamp(s.classes, 2, 9, 5)),
-    classification: Object.prototype.hasOwnProperty.call(METHODS, s.classification) ? s.classification : 'equal',
+    classification: manual ? MANUAL : Object.prototype.hasOwnProperty.call(METHODS, s.classification) ? s.classification : 'equal',
+    classes: manual ? breaks.length - 1 : Math.round(clamp(s.classes, 2, 9, 5)),
     ramp: Object.prototype.hasOwnProperty.call(RAMPS, s.ramp) ? s.ramp : DEFAULT_RAMP,
     invert: !!s.invert,
     precision: Math.round(clamp(s.precision, 0, 4, 0)),
     palette: Object.prototype.hasOwnProperty.call(PALETTES, s.palette) ? s.palette : DEFAULT_PALETTE,
     hiddenClasses: Array.isArray(s.hiddenClasses) ? s.hiddenClasses.filter(Number.isInteger).slice(0, 9) : [],
-    hiddenCategories: Array.isArray(s.hiddenCategories) ? s.hiddenCategories.map(String).slice(0, MAX_CATEGORIES) : []
+    hiddenCategories: Array.isArray(s.hiddenCategories) ? s.hiddenCategories.map(String).slice(0, MAX_CATEGORIES + 1) : []
   };
 };
 const persistStyle = (id, style) => {
@@ -78,19 +111,29 @@ export function symbologyModel(e, config) {
   const features = e?.geojson?.features;
   const c = cleanStyle(config);
   if (!features || c.mode === 'single' || !c.field) return { mode: 'single' };
-  const key = [c.mode, c.field, c.classes, c.classification, c.ramp, c.invert, c.precision, c.palette].join('|');
+  const key = [c.mode, c.field, c.classes, c.classification, c.ramp, c.invert, c.precision, c.palette,
+    JSON.stringify(c.breaks), JSON.stringify(c.labels), JSON.stringify(c.colors), JSON.stringify(c.rules), c.elseLabel, c.elseColor].join('|');
   let byConfig = modelCache.get(e.geojson);
   if (!byConfig) { byConfig = new Map(); modelCache.set(e.geojson, byConfig); }
   if (byConfig.has(key)) return byConfig.get(key);
   let model;
   if (c.mode === 'graduated') {
     const values = numericValues(features, c.field);
-    const breaks = classBreaks(values, c.classes, c.classification);
+    const manual = c.classification === MANUAL && c.breaks;
+    const breaks = manual ? manualBreaks(values, c.breaks) : classBreaks(values, c.classes, c.classification);
     const n = Math.max(0, breaks.length - 1);
+    /* Con cortes manuales se conservan los colores y las etiquetas propios de la capa, si corresponden al número de clases */
+    const colors = manual && c.colors?.length === n ? c.colors : rampColors(RAMPS[c.ramp].colors, n, c.invert);
+    const labels = manual && c.labels?.length === n ? c.labels : classLabels(breaks, c.precision);
     model = {
-      mode: 'graduated', breaks, values, colors: rampColors(RAMPS[c.ramp].colors, n, c.invert),
-      labels: classLabels(breaks, c.precision), counts: classCounts(values, breaks), histogram: histogram(values),
+      mode: 'graduated', breaks, values, colors, labels, counts: classCounts(values, breaks), histogram: histogram(values),
       sinValor: features.length - values.length
+    };
+  } else if (c.mode === 'rules') {
+    const counts = ruleCounts(features, c.field, c.rules);
+    model = {
+      mode: 'rules',
+      rules: [...c.rules, { label: c.elseLabel, color: c.elseColor, pattern: null }].map((r, i) => ({ ...r, count: counts[i] }))
     };
   } else {
     const all = categories(features, c.field);
@@ -122,6 +165,10 @@ function layerStyle(e, props) {
     const k = categoryKey(props?.[custom.field]);
     if (custom.hiddenCategories.includes(k)) return null;
     fill = model.colorOf.get(k) || null;
+  } else if (model.mode === 'rules') {
+    const regla = model.rules[ruleIndex(props?.[custom.field], custom.rules)];
+    if (custom.hiddenCategories.includes(regla.label)) return null;
+    fill = regla.color;
   }
   /* Sin valor (o fuera de las categorías listadas): solo el contorno, para que la entidad siga visible e identificable */
   if (!fill) return vectorStyle({ ...comun, fillColor: '#c2cbd5', fillOpacity: 0.05 }, '#c2cbd5');
@@ -133,7 +180,11 @@ export const styleFields = (e, onlyNumeric = true) => {
   const keys = [...new Set(features.slice(0, 500).flatMap(f => Object.keys(f.properties || {})))];
   return onlyNumeric ? keys.filter(k => isNumericField(features, k)) : keys;
 };
-export const styleConfigOf = e => cleanStyle(e?.styleConfig || defaultStyle);
+/* Simbología original de la capa: la que declara su definición o, en las capas de la sesión, la inicial */
+export const originalStyleOf = e => cleanStyle(e?.def?.symbology || e?.originalStyle || defaultStyle);
+/* La que se está usando: la editada si existe; si no, la original. Así el panel abre con lo que se ve en el mapa. */
+export const styleConfigOf = e => (e?.styleConfig ? cleanStyle(e.styleConfig) : originalStyleOf(e));
+export const hasCustomStyle = e => !!e?.styleConfig && (e.kind !== 'session' || JSON.stringify(cleanStyle(e.styleConfig)) !== JSON.stringify(originalStyleOf(e)));
 
 /* Los estudios del lote que aún no son capa del mapa («lote:c1») se resuelven con el mismo formato de ficha */
 export const entryById = id => layers.entries.find(e => e.id === id) || studyEntry(id);
@@ -419,7 +470,29 @@ function legendSym(e, config) {
   const model = symbologyModel(e, config);
   if (model.mode === 'graduated' && model.colors.length) return { t: 'ramp', ramp: model.colors };
   if (model.mode === 'categorized' && model.categories.length) return { t: 'ramp', ramp: model.categories.slice(0, 8).map(c => c.color) };
+  if (model.mode === 'rules') return { t: 'ramp', ramp: model.rules.filter(r => r.count).map(r => r.color) };
   return { ...(e.sym?.t === 'ramp' ? { t: e.def?.sym?.t || 'poly' } : e.sym || {}), c: config.color, f: `${config.fillColor}55` };
+}
+
+/* Vuelve a la simbología original: las capas de referencia se dibujan otra vez con su estilo de origen */
+export async function resetLayerStyle(id) {
+  const e = entryById(id);
+  if (!e) return false;
+  if (e.kind === 'session') {
+    e.styleConfig = cleanStyle(e.originalStyle);
+    e.sym = legendSym(e, e.styleConfig);
+  } else {
+    e.styleConfig = null;
+    e.sym = e.def?.sym || e.sym;
+  }
+  const all = store.get(STYLE_KEY, {});
+  if (all && typeof all === 'object' && id in all) { delete all[id]; store.set(STYLE_KEY, all); }
+  e.olLayer.setStyle(f => layerStyle(e, f.getProperties()));
+  if (e.remote && hasApi()) {
+    try { await api(`/capas/${encodeURIComponent(id.slice(4))}/estilo`, { method: 'PUT', json: { simbologia: null } }); } catch { /* la fase E lo atenderá */ }
+  }
+  showToast('success', 'Simbología original restablecida', 'La capa vuelve a dibujarse como fue publicada.');
+  return true;
 }
 
 export async function saveLayerStyle(id, values) {
@@ -517,7 +590,7 @@ export function addSessionLayer(name, geojson, metaRecord, studyId = null) {
   metaRecord.bbox = [ext[1], ext[3], ext[0], ext[2]];
   layers.entries.push({
     id, kind: 'session', group: 'sesion', name, visible: true, loading: false, error: null,
-    sym: { t, c: color, f: `${color}38` }, metaRecord, studyId, geojson: markRaw(geojson), count: geojson.features.length, styleConfig, olLayer: markRaw(layer)
+    sym: { t, c: color, f: `${color}38` }, metaRecord, studyId, geojson: markRaw(geojson), count: geojson.features.length, styleConfig, originalStyle: styleConfig, olLayer: markRaw(layer)
   });
   const e = layers.entries[layers.entries.length - 1];
   layer.setStyle(f => layerStyle(e, f.getProperties()));
