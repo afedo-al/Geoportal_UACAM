@@ -46,6 +46,8 @@ Detalle en [Limitaciones y hoja de ruta](#limitaciones-y-hoja-de-ruta).
 - [Características](#características)
 - [Arquitectura](#arquitectura)
 - [Inicio rápido](#inicio-rápido)
+- [Guía de arranque en Windows](#guía-de-arranque-en-windows)
+- [Administración de cuentas](#administración-de-cuentas)
 - [Configuración](#configuración)
 - [Despliegue](#despliegue)
 - [Seguridad y privacidad](#seguridad-y-privacidad)
@@ -207,7 +209,7 @@ Levanta cinco contenedores:
 | `api` | Construida con `backend/Dockerfile` (Python 3.12, GDAL 3.10) | Servicio Django en `http://127.0.0.1:8000`, con el código montado para ver los cambios al momento. |
 | `worker` | La misma de `api` | Worker de Celery que revisa las cargas. |
 
-La primera vez, migra la base y crea una cuenta de administración (la contraseña se pide por teclado, al menos 12 caracteres):
+La primera vez, migra la base y crea una cuenta de administración (detalle y política de contraseñas en [Administración de cuentas](#administración-de-cuentas)):
 
 ```bash
 docker compose run --rm api python manage.py migrate
@@ -235,7 +237,7 @@ En PowerShell:
 $env:VITE_API_BASE='/api'; $env:GEOPORTAL_API='http://127.0.0.1:8000'; npm run dev
 ```
 
-Con eso, «Iniciar sesión» usa las cuentas reales, los puntos de campo se comparten y las cargas pasan por la revisión automática del servidor.
+El procedimiento detallado, con verificaciones y solución de problemas, está en la [Guía de arranque en Windows](#guía-de-arranque-en-windows). Con eso, «Iniciar sesión» usa las cuentas reales, los puntos de campo se comparten y las cargas pasan por la revisión automática del servidor.
 
 Comandos útiles de Docker, desde `backend/`:
 
@@ -266,6 +268,162 @@ Desde `web/`:
 | `npm run verify` | Pruebas y build; es lo que ejecuta la integración continua. |
 
 No abras `web/dist/index.html` con doble clic: los navegadores no cargan módulos desde `file://`.
+
+## Guía de arranque en Windows
+
+Procedimiento completo para levantar el entorno de desarrollo (servicio en Docker e interfaz web) en Windows 10 u 11 con PowerShell. La primera vez toma unos diez minutos, sobre todo por la descarga de imágenes y de las firmas de ClamAV; las siguientes, menos de un minuto.
+
+### Requisitos previos
+
+| Requisito | Versión | Comprobación |
+|---|---|---|
+| Docker Desktop (con WSL 2) | 4.x o superior | `docker version` muestra las secciones *Client* y *Server*. |
+| Node.js | 20.19 o superior | `node --version` |
+| Git | Cualquiera reciente | `git --version` |
+| Clave de MapTiler | Opcional | `web/.env.local` con `VITE_MAPTILER_KEY` y `VITE_MAP_STYLE_ID` (ver [Configuración](#configuración)). Sin ella el mapa usa «Satélite». |
+
+Se trabaja con **dos terminales de PowerShell**: una para el servicio (`backend/`) y otra para la interfaz (`web/`).
+
+### Arranque
+
+**Paso 1. Iniciar Docker Desktop.** Ábrelo desde el menú Inicio y espera a que el indicador de la esquina inferior izquierda muestre **Engine running**.
+
+**Paso 2. Levantar los servicios.** En la primera terminal:
+
+```powershell
+cd C:\ruta\a\Geoportal_UACAM\backend
+```
+
+```powershell
+docker compose up -d
+```
+
+Verificación: el siguiente comando debe listar `api`, `clamav`, `db`, `redis` y `worker` en estado *Up*. La primera vez, `clamav` tarda unos minutos en pasar a *healthy* mientras descarga sus firmas; el resto del sistema ya funciona.
+
+```powershell
+docker compose ps
+```
+
+**Paso 3. Preparar la base de datos.** Solo la primera vez, o después de actualizar el código con migraciones nuevas:
+
+```powershell
+docker compose run --rm api python manage.py migrate
+```
+
+**Paso 4. Comprobar el servicio.** Debe responder `{"estado": "ok"}`:
+
+```powershell
+curl.exe http://127.0.0.1:8000/api/salud
+```
+
+**Paso 5. Crear la primera cuenta de administración.** Solo la primera vez; ver [Administración de cuentas](#administración-de-cuentas).
+
+**Paso 6. Arrancar la interfaz.** En la segunda terminal:
+
+```powershell
+cd C:\ruta\a\Geoportal_UACAM\web
+```
+
+La primera vez, instala las dependencias:
+
+```powershell
+npm ci
+```
+
+Arranca la interfaz conectada al servicio. Las dos variables son necesarias: `VITE_API_BASE` activa el uso de la API y `GEOPORTAL_API` indica a Vite adónde redirigir `/api`.
+
+```powershell
+$env:VITE_API_BASE='/api'; $env:GEOPORTAL_API='http://127.0.0.1:8000'; npm run dev
+```
+
+**Paso 7. Verificar en el navegador.** Abre `http://127.0.0.1:5174` e inicia sesión con una cuenta del servicio. El arranque es correcto si:
+
+- la barra superior muestra **Carga**, **Captura GPS** y **Revisión**;
+- el mapa abre con el fondo **Sin límites** (o **Satélite** si no hay clave de MapTiler);
+- la barra de estado del mapa indica **Mapa base: en línea**.
+
+### Apagado
+
+1. En la terminal de la interfaz, detén Vite con **Ctrl + C**.
+2. En la terminal del servicio, detén los contenedores. Los datos se conservan en los volúmenes de Docker:
+
+```powershell
+docker compose down
+```
+
+3. Cierra Docker Desktop si no lo vas a usar.
+
+> `docker compose down -v` elimina también los volúmenes: base de datos, cola, firmas de ClamAV, fotografías y cuarentena. Úsalo solo para empezar desde cero.
+
+### Solución de problemas
+
+| Síntoma | Causa probable | Solución |
+|---|---|---|
+| `docker` no se reconoce como comando | La terminal se abrió antes de instalar Docker Desktop. | Abre una terminal nueva. |
+| `failed to connect to the docker API … dockerDesktopLinuxEngine` | Docker Desktop no está en marcha. | Repite el paso 1 y espera a *Engine running*. |
+| `port is already allocated` o `Port 5174 is in use` | Otro proceso usa el puerto (8000, 5433 o 5174). | Cierra la otra instancia; `Get-NetTCPConnection -LocalPort 5174` muestra qué proceso lo ocupa. |
+| `clamav` en *starting* y las cargas se quedan en «Recibida» | ClamAV sigue descargando sus firmas. | Espera unos minutos; `docker compose logs -f clamav` muestra el avance. El worker reintenta solo. |
+| El diálogo de acceso ofrece la cuenta de demostración | La interfaz arrancó sin `VITE_API_BASE`. | Detén Vite y repite el paso 6 con las dos variables. |
+| El mapa abre en «Satélite» con un aviso de MapTiler | Falta `web/.env.local`, o la clave no admite el origen. | Revisa el archivo y los orígenes permitidos de la clave en MapTiler. |
+| Un cambio en `web/.env.local` no se refleja | Vite lee ese archivo solo al arrancar. | Reinicia `npm run dev` y recarga con **Ctrl + Shift + R**. |
+
+## Administración de cuentas
+
+El geoportal no tiene registro público: las cuentas se crean y se gestionan solo desde la línea de comandos del servicio, por una persona con acceso al servidor. Cada cuenta tiene uno de dos roles:
+
+| Rol | Puede |
+|---|---|
+| `admin` | Todo lo de investigación, más ver todas las cargas, modificar o borrar cualquier punto de campo y, en la fase E, aprobar, publicar y archivar capas. |
+| `investigador` | Iniciar sesión, enviar cargas y ver las propias, y registrar puntos de campo (modifica o borra solo los suyos). |
+
+### Política de contraseñas
+
+- Al menos **12 caracteres**, sin parecerse al usuario, al nombre ni al correo, y que no sean una contraseña común ni solo números. El servicio rechaza las que no cumplen.
+- La contraseña se escribe de forma interactiva y no se muestra en pantalla. **Nunca** se pasa como argumento, se guarda en el repositorio ni se escribe en la documentación.
+- Se entrega a la persona por un canal privado. Una contraseña provisional se cambia en cuanto la cuenta esté validada.
+- Tras cinco intentos fallidos la cuenta se bloquea temporalmente.
+
+### Operaciones
+
+Los comandos se ejecutan desde `backend/` con los servicios en marcha. Los ejemplos usan la cuenta ficticia `jperez`; sustitúyela por la real.
+
+**Crear una cuenta.** Pide la contraseña dos veces. Para una cuenta de investigación, usa `--rol investigador`:
+
+```powershell
+docker compose run --rm api python manage.py crear_usuario jperez --rol admin --nombre "Juan Pérez" --cargo "Coordinación" --correo jperez@ejemplo.mx
+```
+
+**Cambiar la contraseña:**
+
+```powershell
+docker compose run --rm api python manage.py changepassword jperez
+```
+
+**Listar las cuentas** con su rol y si están activas:
+
+```powershell
+docker compose run --rm api python manage.py shell -c "from cuentas.models import Perfil; [print(p.usuario.username, p.rol, 'activa' if p.usuario.is_active else 'inactiva') for p in Perfil.objects.select_related('usuario')]"
+```
+
+**Desactivar una cuenta** (recomendado para retirar un acceso). La persona deja de poder entrar y se conservan su autoría y su historial:
+
+```powershell
+docker compose run --rm api python manage.py shell -c "from django.contrib.auth import get_user_model; get_user_model().objects.filter(username='jperez').update(is_active=False)"
+```
+
+**Reactivarla:**
+
+```powershell
+docker compose run --rm api python manage.py shell -c "from django.contrib.auth import get_user_model; get_user_model().objects.filter(username='jperez').update(is_active=True)"
+```
+
+**Eliminar una cuenta.** Es irreversible: los puntos y las cargas que creó quedan sin autor, y la bitácora conserva sus entradas sin la cuenta vinculada. Para corregir datos de una cuenta recién creada, elimínala y vuelve a crearla:
+
+```powershell
+docker compose run --rm api python manage.py shell -c "from django.contrib.auth import get_user_model; get_user_model().objects.filter(username='jperez').delete()"
+```
+
+En producción, los mismos comandos se ejecutan sin el prefijo de Docker, con el entorno del servicio cargado: `python manage.py crear_usuario …`, `python manage.py changepassword …`.
 
 ## Configuración
 
