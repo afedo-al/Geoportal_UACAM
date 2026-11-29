@@ -466,6 +466,62 @@ main { height: calc(100dvh - var(--header-h)); min-height: 0; overflow: clip; }
 .legend-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .legend-list li { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-13); color: var(--text); font-variant-numeric: tabular-nums; }
 .legend-list .swatch { width: 16px; height: 12px; flex: none; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(11, 31, 58, 0.18); }
+
+/* ---------- Simbología (al estilo de QGIS) ---------- */
+.symb { display: flex; flex-direction: column; gap: var(--s-3); }
+.symb .prop-title, .symb .prop-desc { margin-bottom: 0; }
+.symb .grid2 { gap: var(--s-3); }
+.symb-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border-radius: var(--r-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.symb-modes button {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 0; border-radius: var(--r-1);
+  background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-12); font-weight: 500; cursor: pointer;
+}
+.symb-modes button .ic { width: 16px; height: 16px; }
+.symb-modes button[aria-checked="true"] { background: var(--surface); color: var(--navy-900); box-shadow: var(--sh-1); font-weight: 600; }
+.symb-modes button:disabled { opacity: 0.45; cursor: not-allowed; }
+.symb-modes button:focus-visible { outline: none; box-shadow: var(--focus); }
+@media (hover: hover) { .symb-modes button:hover:not(:disabled):not([aria-checked="true"]) { color: var(--text); background: var(--surface-3); } }
+
+.symb-pick { position: relative; }
+.symb-pick-btn {
+  display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 40px; padding: 6px 10px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-2); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-13); cursor: pointer; text-align: left;
+}
+.symb-pick-btn:focus-visible { outline: none; box-shadow: var(--focus); }
+.symb-pick-btn .ic { width: 16px; height: 16px; flex: none; color: var(--text-3); }
+.symb-pick-name { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.symb-bar { flex: 1; min-width: 60px; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(11, 31, 58, 0.15); }
+.symb-pick-list {
+  position: absolute; z-index: 20; inset: calc(100% + 4px) 0 auto 0; max-height: 280px; overflow-y: auto; margin: 0; padding: 4px; list-style: none;
+  border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); box-shadow: var(--sh-pop);
+}
+.symb-pick-list button {
+  display: flex; align-items: center; gap: var(--s-2); width: 100%; padding: 6px 8px; border: 0; border-radius: var(--r-1);
+  background: transparent; color: var(--text); font: inherit; font-size: var(--fs-13); text-align: left; cursor: pointer;
+}
+.symb-pick-list button span:last-child { flex: none; width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.symb-pick-list button[aria-selected="true"] { background: var(--navy-50); font-weight: 600; }
+.symb-pick-list button:focus-visible { outline: none; box-shadow: var(--focus); }
+@media (hover: hover) { .symb-pick-list button:hover { background: var(--surface-2); } }
+.symb-check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-13); color: var(--text-2); cursor: pointer; }
+
+
+.symb-histo { margin: 0; padding: var(--s-2) var(--s-2) 6px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface-2); }
+.symb-histo svg { display: block; width: 100%; height: 64px; }
+.symb-histo-bar { fill: #9aa8b8; }
+.symb-histo-cut { vector-effect: non-scaling-stroke; stroke-width: 2; }
+.symb-histo figcaption { display: flex; justify-content: space-between; gap: var(--s-2); margin-top: 4px; font-size: var(--fs-11); color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+.symb-table-head { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-12); color: var(--text-3); }
+.symb-table { width: 100%; border-collapse: collapse; font-size: var(--fs-13); font-variant-numeric: tabular-nums; }
+.symb-table th { padding: 6px 6px; border-bottom: 1px solid var(--line-strong); font-size: var(--fs-11); font-weight: 600; letter-spacing: 0.02em; color: var(--text-3); text-align: left; }
+.symb-table td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.symb-table th:first-child, .symb-table td:first-child { width: 28px; padding-left: 2px; }
+.symb-table th:nth-child(2), .symb-table td:nth-child(2) { width: 54px; }
+.symb-table .num { text-align: right; color: var(--text-2); }
+.symb-table tr.is-off td:not(:first-child) { opacity: 0.45; }
+.symb-swatch { display: block; width: 34px; height: 16px; border: 1.5px solid; border-radius: 2px; }
+.symb-actions { justify-content: flex-end; }
 .map-tip {
   position: relative; padding: 5px 8px; border-radius: var(--r-1); background: var(--navy-950); color: #fff;
   font-family: var(--font); font-size: var(--fs-12); font-weight: 500; white-space: nowrap; box-shadow: var(--sh-pop);

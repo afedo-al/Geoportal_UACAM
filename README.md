@@ -9,7 +9,7 @@ Geoportal para reunir, revisar, consultar y publicar con control la información
 ![Django 5.2](https://img.shields.io/badge/Django-5.2-0c4b33)
 ![PostGIS 3.4](https://img.shields.io/badge/PostGIS-3.4-336791)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ed)
-![Pruebas](https://img.shields.io/badge/pruebas-44%20web%20%C2%B7%20125%20backend-informational)
+![Pruebas](https://img.shields.io/badge/pruebas-57%20web%20%C2%B7%20125%20backend-informational)
 ![Licencia](https://img.shields.io/badge/licencia-sin%20definir-lightgrey)
 
 > Este repositorio es una implementación de desarrollo. No es el repositorio oficial de la UACAM ni del CEDESU.
@@ -70,7 +70,8 @@ Detalle en [Limitaciones y hoja de ruta](#limitaciones-y-hoja-de-ruta).
 - Tres mapas base: **Sin límites** (predeterminado: calles, carreteras y nombres de lugares, sin líneas administrativas), **Satélite** y **Topográfico**.
 - Consulta de atributos de cada entidad y herramientas de medición de distancias y áreas.
 - Búsqueda de lugares de Campeche, capas y coordenadas.
-- Coordenadas en WGS 84 y UTM 15N/16N; simbología editable por capa.
+- Coordenadas en WGS 84 y UTM 15N/16N.
+- Simbología al estilo de QGIS: **Símbolo único**, **Categorizado** (un color por valor) y **Graduado** (rampas de color, cinco métodos de clasificación —intervalo igual, cuantil, cortes naturales de Jenks, desviación estándar y cortes redondeados—, de 2 a 9 clases, histograma con los cortes y tabla de clases con recuento y casilla para ocultar cada una). La leyenda de la capa refleja la simbología aplicada.
 
 **Catálogo** (`#/catalogo`)
 - Búsqueda por título, tema o fuente y filtros por tema y año.
@@ -629,7 +630,7 @@ Interfaz, desde `web/`:
 npm test
 ```
 
-Son 44 pruebas unitarias con `node --test`, sin dependencias adicionales:
+Son 57 pruebas unitarias con `node --test`, sin dependencias adicionales:
 
 | Archivo | Qué cubre |
 |---|---|
@@ -642,6 +643,7 @@ Son 44 pruebas unitarias con `node --test`, sin dependencias adicionales:
 | `gps-layer.test.js` | Conversión de puntos a capa. |
 | `point-ids.test.js` | Identificadores de punto válidos y únicos. |
 | `basemap-style.test.js` | Fuentes del estilo de MapTiler cambiadas por las del sitio y URL del estilo. |
+| `classify.test.js` | Métodos de clasificación de la simbología (intervalo igual, cuantil, Jenks, desviación estándar, cortes redondeados), rampas, etiquetas, histograma y categorías. |
 
 Servicio de publicación, desde `backend/` con Docker:
 
@@ -696,6 +698,7 @@ No hay pruebas automatizadas de las vistas de la interfaz ni de integración con
     │   │   ├── ingest.worker.js    # Ejecuta la lectura fuera del hilo principal
     │   │   ├── vector-basemap.js   # Capas de mapa base (estilo vectorial de MapTiler o teselas)
     │   │   ├── basemap-style.js    # Fuentes del estilo de MapTiler y URL del estilo
+    │   │   ├── classify.js         # Clasificación de la simbología (métodos de QGIS, rampas, categorías)
     │   │   ├── studyinfo.js        # Metadatos que declaran los archivos
     │   │   ├── review-demo.js      # Flujo de revisión local de desarrollo
     │   │   └── geo.js, coords.js, format.js, ...

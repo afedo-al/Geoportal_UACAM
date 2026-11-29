@@ -4,6 +4,10 @@ import GeoJSON from 'ol/format/GeoJSON.js';
 import { transformExtent } from 'ol/proj.js';
 import { DATASETS, CONTACTO_CEDESU } from '../lib/datasets.js';
 import { store, downloadBlob } from '../lib/format.js';
+import {
+  RAMPS, DEFAULT_RAMP, PALETTES, DEFAULT_PALETTE, METHODS, MAX_CATEGORIES, rampColors, numericValues, isNumericField,
+  classBreaks, classOf, classLabels, classCounts, histogram, categories, categoryKey, paletteColor
+} from '../lib/classify.js';
 import { mapHooks, createVectorLayer, vectorStyle, addLayer, removeLayer, flyToExtent, bboxToExtent } from './map.js';
 import { ui, showToast, startTask, setDock, confirmAction } from './ui.js';
 import { session, onSessionStart, onSessionEnd } from './session.js';
@@ -24,64 +28,112 @@ const featureIndex = new WeakMap();   // entidad de OpenLayers → posición en 
 const featuresOf = new Map();         // id de capa → entidades de OpenLayers, en el orden del GeoJSON
 const pending = new Map();            // id de capa → promesa de descarga
 const STYLE_KEY = 'cedesuLayerStyles';
-const STYLE_FIELDS = ['color', 'fillColor', 'weight', 'opacity', 'fillOpacity', 'pointRadius', 'mode', 'field', 'classes', 'classification'];
-const DENSITY_RAMPS = ['#eff6e8', '#c7e9c0', '#7fcdbb', '#41b6c4', '#225ea8'];
-const defaultStyle = { color: '#214c7e', fillColor: '#214c7e', weight: 1.5, opacity: 0.95, fillOpacity: 0.22, pointRadius: 5, mode: 'single', field: '', classes: 5, classification: 'equal' };
+/* Simbología al estilo de QGIS: Símbolo único, Categorizado y Graduado (lib/classify.js) */
+const STYLE_FIELDS = ['color', 'fillColor', 'weight', 'opacity', 'fillOpacity', 'pointRadius', 'mode', 'field', 'classes',
+  'classification', 'ramp', 'invert', 'precision', 'palette', 'hiddenClasses', 'hiddenCategories'];
+const MODES = ['single', 'categorized', 'graduated'];
+const defaultStyle = {
+  color: '#214c7e', fillColor: '#214c7e', weight: 1.5, opacity: 0.95, fillOpacity: 0.22, pointRadius: 5,
+  mode: 'single', field: '', classes: 5, classification: 'equal', ramp: DEFAULT_RAMP, invert: false, precision: 0,
+  palette: DEFAULT_PALETTE, hiddenClasses: [], hiddenCategories: []
+};
 const savedStyles = store.get(STYLE_KEY, {});
+const clamp = (x, a, b, d) => { const n = Number(x); return Number.isFinite(n) ? Math.max(a, Math.min(b, n)) : d; };
+const isHex = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
 const cleanStyle = value => {
   const out = {};
   STYLE_FIELDS.forEach(k => {
     if (value && Object.prototype.hasOwnProperty.call(value, k)) out[k] = value[k];
   });
-  return { ...defaultStyle, ...out, classes: Math.max(3, Math.min(5, Number(out.classes) || 5)), classification: out.classification === 'quantile' ? 'quantile' : 'equal' };
+  const s = { ...defaultStyle, ...out };
+  const mode = s.mode === 'density' ? 'graduated' : s.mode;   // «densidad» era el graduado anterior
+  return {
+    ...s,
+    mode: MODES.includes(mode) ? mode : 'single',
+    field: typeof s.field === 'string' ? s.field.slice(0, 120) : '',
+    color: isHex(s.color) ? s.color : defaultStyle.color,
+    fillColor: isHex(s.fillColor) ? s.fillColor : defaultStyle.fillColor,
+    weight: clamp(s.weight, 0, 8, defaultStyle.weight),
+    opacity: clamp(s.opacity, 0, 1, defaultStyle.opacity),
+    fillOpacity: clamp(s.fillOpacity, 0, 1, defaultStyle.fillOpacity),
+    pointRadius: clamp(s.pointRadius, 2, 20, defaultStyle.pointRadius),
+    classes: Math.round(clamp(s.classes, 2, 9, 5)),
+    classification: Object.prototype.hasOwnProperty.call(METHODS, s.classification) ? s.classification : 'equal',
+    ramp: Object.prototype.hasOwnProperty.call(RAMPS, s.ramp) ? s.ramp : DEFAULT_RAMP,
+    invert: !!s.invert,
+    precision: Math.round(clamp(s.precision, 0, 4, 0)),
+    palette: Object.prototype.hasOwnProperty.call(PALETTES, s.palette) ? s.palette : DEFAULT_PALETTE,
+    hiddenClasses: Array.isArray(s.hiddenClasses) ? s.hiddenClasses.filter(Number.isInteger).slice(0, 9) : [],
+    hiddenCategories: Array.isArray(s.hiddenCategories) ? s.hiddenCategories.map(String).slice(0, MAX_CATEGORIES) : []
+  };
 };
 const persistStyle = (id, style) => {
   const all = store.get(STYLE_KEY, {});
   store.set(STYLE_KEY, { ...(all && typeof all === 'object' ? all : {}), [id]: style });
 };
-const statsCache = new Map();
-function numericStats(e, field) {
-  const key = `${e.id}:${field}`;
-  const cached = statsCache.get(key);
-  if (cached?.geojson === e.geojson) return cached.stats;
-  const values = (e.geojson?.features || []).map(f => Number(f.properties?.[field])).filter(Number.isFinite).sort((a, b) => a - b);
-  const stats = values.length ? { values, min: values[0], max: values[values.length - 1] } : null;
-  statsCache.set(key, { geojson: e.geojson, stats });
-  return stats;
-}
-function classIndex(stats, value, classes, classification) {
-  if (!stats || !Number.isFinite(value)) return -1;
-  if (stats.min === stats.max) return classes - 1;
-  if (classification === 'quantile') {
-    for (let i = 0; i < classes; i++) {
-      const upper = stats.values[Math.min(stats.values.length - 1, Math.ceil(((i + 1) / classes) * stats.values.length) - 1)];
-      if (value <= upper) return i;
-    }
-    return classes - 1;
+
+/* Modelo de la simbología: cortes, colores, etiquetas y recuentos. Se calcula una vez por capa y configuración. */
+const modelCache = new WeakMap();   // geojson → Map(clave de configuración → modelo)
+export function symbologyModel(e, config) {
+  const features = e?.geojson?.features;
+  const c = cleanStyle(config);
+  if (!features || c.mode === 'single' || !c.field) return { mode: 'single' };
+  const key = [c.mode, c.field, c.classes, c.classification, c.ramp, c.invert, c.precision, c.palette].join('|');
+  let byConfig = modelCache.get(e.geojson);
+  if (!byConfig) { byConfig = new Map(); modelCache.set(e.geojson, byConfig); }
+  if (byConfig.has(key)) return byConfig.get(key);
+  let model;
+  if (c.mode === 'graduated') {
+    const values = numericValues(features, c.field);
+    const breaks = classBreaks(values, c.classes, c.classification);
+    const n = Math.max(0, breaks.length - 1);
+    model = {
+      mode: 'graduated', breaks, values, colors: rampColors(RAMPS[c.ramp].colors, n, c.invert),
+      labels: classLabels(breaks, c.precision), counts: classCounts(values, breaks), histogram: histogram(values),
+      sinValor: features.length - values.length
+    };
+  } else {
+    const all = categories(features, c.field);
+    const list = all.slice(0, MAX_CATEGORIES);
+    const palette = PALETTES[c.palette].colors;
+    model = {
+      mode: 'categorized', categories: list.map((cat, i) => ({ ...cat, color: paletteColor(palette, i) })),
+      omitidas: all.length - list.length
+    };
+    model.colorOf = new Map(model.categories.map(cat => [cat.value, cat.color]));
   }
-  return Math.max(0, Math.min(classes - 1, Math.floor(((value - stats.min) / (stats.max - stats.min)) * classes)));
+  byConfig.set(key, model);
+  return model;
 }
+
 function layerStyle(e, props) {
   const base = e.def?.style ? e.def.style(props) : { ...defaultStyle };
   const custom = e.styleConfig;
   if (!custom) return vectorStyle(base);
-  let fillColor = custom.fillColor;
-  if (custom.mode === 'density' && custom.field) {
-    const stats = numericStats(e, custom.field);
-    const value = Number(props?.[custom.field]);
-    const index = classIndex(stats, value, custom.classes, custom.classification);
-    if (index >= 0) fillColor = DENSITY_RAMPS[Math.min(DENSITY_RAMPS.length - 1, index)];
+  const comun = { ...base, color: custom.color, weight: Number(custom.weight), opacity: Number(custom.opacity), fillOpacity: Number(custom.fillOpacity), pointRadius: custom.pointRadius };
+  if (custom.mode === 'single' || !custom.field) return vectorStyle({ ...comun, fillColor: custom.fillColor }, custom.fillColor);
+  const model = symbologyModel(e, custom);
+  let fill = null;
+  if (model.mode === 'graduated') {
+    const i = classOf(props?.[custom.field], model.breaks);
+    if (i >= 0 && custom.hiddenClasses.includes(i)) return null;      // clase desmarcada: no se dibuja
+    fill = i >= 0 ? model.colors[i] : null;
+  } else if (model.mode === 'categorized') {
+    const k = categoryKey(props?.[custom.field]);
+    if (custom.hiddenCategories.includes(k)) return null;
+    fill = model.colorOf.get(k) || null;
   }
-  return vectorStyle({
-    ...base, color: custom.color, fillColor, weight: Number(custom.weight),
-    opacity: Number(custom.opacity), fillOpacity: Number(custom.fillOpacity)
-  }, custom.color);
+  /* Sin valor (o fuera de las categorías listadas): solo el contorno, para que la entidad siga visible e identificable */
+  if (!fill) return vectorStyle({ ...comun, fillColor: '#c2cbd5', fillOpacity: 0.05 }, '#c2cbd5');
+  return vectorStyle({ ...comun, fillColor: fill }, fill);
 }
-export const styleFields = e => {
-  const first = e?.geojson?.features?.[0]?.properties || {};
-  return Object.keys(first).filter(k => (e.geojson.features || []).some(f => Number.isFinite(Number(f.properties?.[k]))));
+/* Campos de la capa: todos (Categorizado) o solo los numéricos (Graduado) */
+export const styleFields = (e, onlyNumeric = true) => {
+  const features = e?.geojson?.features || [];
+  const keys = [...new Set(features.slice(0, 500).flatMap(f => Object.keys(f.properties || {})))];
+  return onlyNumeric ? keys.filter(k => isNumericField(features, k)) : keys;
 };
-export const styleConfigOf = e => e?.styleConfig || defaultStyle;
+export const styleConfigOf = e => cleanStyle(e?.styleConfig || defaultStyle);
 
 /* Los estudios del lote que aún no son capa del mapa («lote:c1») se resuelven con el mismo formato de ficha */
 export const entryById = id => layers.entries.find(e => e.id === id) || studyEntry(id);
@@ -308,6 +360,7 @@ export function loadDataset(id) {
       e.geojson = markRaw(gj);
       e.count = gj.features.length;
       e.olLayer.setStyle(f => layerStyle(e, f.getProperties()));
+      if (e.styleConfig) e.sym = legendSym(e, e.styleConfig);   // la leyenda refleja la simbología guardada
       const fields = Object.entries(gj.features[0]?.properties || {});
       e.metaRecord.attrs = fields.map(([k, v]) => [k, typeof v === 'number' ? (Number.isInteger(v) ? 'Entero' : 'Decimal') : 'Texto', 'Campo del archivo original']);
     } catch (err) {
@@ -361,14 +414,20 @@ export function selectLayer(id) {
   layers.feature = null;
 }
 
+/* Símbolo de la capa en el panel de capas: la rampa o las categorías, o el color del símbolo único */
+function legendSym(e, config) {
+  const model = symbologyModel(e, config);
+  if (model.mode === 'graduated' && model.colors.length) return { t: 'ramp', ramp: model.colors };
+  if (model.mode === 'categorized' && model.categories.length) return { t: 'ramp', ramp: model.categories.slice(0, 8).map(c => c.color) };
+  return { ...(e.sym?.t === 'ramp' ? { t: e.def?.sym?.t || 'poly' } : e.sym || {}), c: config.color, f: `${config.fillColor}55` };
+}
+
 export async function saveLayerStyle(id, values) {
   const e = entryById(id);
   if (!e) return false;
   const config = cleanStyle(values);
   e.styleConfig = config;
-  e.sym = config.mode === 'density'
-    ? { t: 'ramp', ramp: DENSITY_RAMPS }
-    : { ...(e.sym || {}), c: config.color, f: `${config.fillColor}55` };
+  e.sym = legendSym(e, config);
   persistStyle(id, config);
   e.olLayer.setStyle(f => layerStyle(e, f.getProperties()));
   if (e.remote && hasApi()) {
