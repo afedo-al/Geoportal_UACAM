@@ -1,7 +1,7 @@
 import secrets
 
 from django.conf import settings
-from django.db import models
+from django.contrib.gis.db import models
 
 
 def nuevo_id():
@@ -14,8 +14,9 @@ class Punto(models.Model):
 
     id = models.CharField(primary_key=True, max_length=40, default=nuevo_id, editable=False)
     nombre = models.CharField(max_length=120)
-    lat = models.FloatField()
-    lon = models.FloatField()
+    # Geometría en WGS 84 (SRID 4326) con índice espacial: x = longitud, y = latitud. La API sigue hablando de
+    # `lat` y `lon` (ver las propiedades de abajo y docs/api-contrato.md).
+    ubicacion = models.PointField(srid=4326, spatial_index=True)
     altitud = models.FloatField(null=True, blank=True)       # metros, de -500 a 9 000
     predio = models.CharField(max_length=120, blank=True)
     autor = models.CharField(max_length=120, blank=True)     # quien levantó el dato (columna «Autor» del Excel)
@@ -31,6 +32,14 @@ class Punto(models.Model):
 
     class Meta:
         ordering = ['creado', 'id']
+
+    @property
+    def lat(self):
+        return self.ubicacion.y if self.ubicacion is not None else None
+
+    @property
+    def lon(self):
+        return self.ubicacion.x if self.ubicacion is not None else None
 
     def __str__(self):
         return f'{self.id} · {self.nombre}'

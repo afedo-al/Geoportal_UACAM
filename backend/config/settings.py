@@ -55,6 +55,7 @@ DATA_DIR = Path(env('DATA_DIR', BASE_DIR / 'datos'))
 
 INSTALLED_APPS = [
     'django.contrib.auth',
+    'django.contrib.gis',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'nucleo',
@@ -84,15 +85,24 @@ APPEND_SLASH = False
 
 
 def _base_de_datos():
+    """PostGIS en producción y en la integración continua; SpatiaLite solo para desarrollo local.
+
+    Las geometrías (por ejemplo, la ubicación de un punto) se guardan como columnas espaciales con SRID 4326, así que
+    ambos motores necesitan su extensión geográfica: PostGIS en PostgreSQL y mod_spatialite en SQLite.
+    """
     url = env('DATABASE_URL')
     if not url:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
-        return {'ENGINE': 'django.db.backends.sqlite3', 'NAME': DATA_DIR / 'db.sqlite3'}
+        return {'ENGINE': 'django.contrib.gis.db.backends.spatialite', 'NAME': DATA_DIR / 'db.sqlite3'}
     u = urlparse(url)
-    motores = {'postgres': 'django.db.backends.postgresql', 'postgresql': 'django.db.backends.postgresql', 'sqlite': 'django.db.backends.sqlite3'}
+    motores = {
+        'postgres': 'django.contrib.gis.db.backends.postgis', 'postgresql': 'django.contrib.gis.db.backends.postgis',
+        'postgis': 'django.contrib.gis.db.backends.postgis', 'sqlite': 'django.contrib.gis.db.backends.spatialite',
+        'spatialite': 'django.contrib.gis.db.backends.spatialite',
+    }
     if u.scheme not in motores:
-        raise ImproperlyConfigured('GEOPORTAL_DATABASE_URL debe empezar con postgresql:// o sqlite:///.')
-    if u.scheme == 'sqlite':
+        raise ImproperlyConfigured('GEOPORTAL_DATABASE_URL debe empezar con postgresql:// (PostGIS) o sqlite:/// (SpatiaLite).')
+    if motores[u.scheme].endswith('spatialite'):
         return {'ENGINE': motores[u.scheme], 'NAME': unquote(u.path[1:]) or DATA_DIR / 'db.sqlite3'}
     return {
         'ENGINE': motores[u.scheme], 'NAME': unquote(u.path[1:]), 'USER': unquote(u.username or ''),
@@ -102,6 +112,15 @@ def _base_de_datos():
 
 
 DATABASES = {'default': _base_de_datos()}
+
+# Bibliotecas geográficas (GDAL y GEOS). En Linux se encuentran solas; en Windows o en instalaciones fuera de lo
+# habitual se indica la ruta de cada biblioteca compartida.
+if env('GDAL_LIBRARY_PATH'):
+    GDAL_LIBRARY_PATH = env('GDAL_LIBRARY_PATH')
+if env('GEOS_LIBRARY_PATH'):
+    GEOS_LIBRARY_PATH = env('GEOS_LIBRARY_PATH')
+if env('SPATIALITE_LIBRARY_PATH'):
+    SPATIALITE_LIBRARY_PATH = env('SPATIALITE_LIBRARY_PATH')
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 AUTHENTICATION_BACKENDS = ['cuentas.backends.UsuarioOCorreo']

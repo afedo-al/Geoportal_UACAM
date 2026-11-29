@@ -7,14 +7,49 @@ API en Django que respalda la interfaz de `web/`. Esta primera entrega cubre las
 | 0 · Fundación | Proyecto Django, configuración por variables de entorno, salud, CI con PostgreSQL | Hecha |
 | 1 · Sesiones y roles | Entrar y salir, roles `admin` e `investigador`, bloqueo por intentos, bitácora | Hecha |
 | 2 · Puntos de campo | Alta, edición y baja de puntos, importación por lote, fotografías | Hecha |
+| C · GeoDjango y PostGIS (documento de arquitectura) | La ubicación del punto es una geometría `Point` SRID 4326 con índice espacial; la API sigue enviando `lat` y `lon` | Hecha, por verificar en CI |
 | 3 a 7 | Cargas, segunda revisión, publicación, despliegue y aceptación | Pendientes |
 
 ## Requisitos
 
 - Python 3.12 o superior.
-- PostgreSQL 14 o superior en producción. En desarrollo basta SQLite, que se crea solo.
+- PostgreSQL 14 o superior con **PostGIS 3** en producción. La migración ejecuta `CREATE EXTENSION postgis` si hace
+  falta, así que la cuenta de la base necesita permiso para crearla (o la extensión ya creada por quien administra).
+- **GDAL 3.9 o superior y GEOS** (bibliotecas del sistema que usa GeoDjango). Con versiones anteriores Django avisa
+  (`gis.W001`) que no puede bloquear referencias espaciales maliciosas y el chequeo de despliegue falla. Debian 13
+  (trixie) trae GDAL 3.10 con `apt install gdal-bin`; Ubuntu 24.04 trae 3.8 y necesita un paquete más reciente. En Windows,
+  con [OSGeo4W](https://trac.osgeo.org/osgeo4w/) o conda-forge, y se indican las rutas con `GEOPORTAL_GDAL_LIBRARY_PATH`
+  y `GEOPORTAL_GEOS_LIBRARY_PATH`.
+- En desarrollo, sin `GEOPORTAL_DATABASE_URL`, se usa SQLite con **SpatiaLite** (`mod_spatialite`). Lo más sencillo es
+  usar Docker (ver la sección siguiente).
 
-## Puesta en marcha (desarrollo)
+## Puesta en marcha con Docker (recomendada)
+
+Con Docker Desktop no hace falta instalar GDAL, GEOS ni PostgreSQL en el equipo. Desde `backend/`:
+
+```bash
+docker compose up -d
+```
+
+Levanta PostGIS 16 (en `127.0.0.1:5433`) y el servicio en `http://127.0.0.1:8000`, con el código montado para que los
+cambios se vean al momento. Migrar, crear una cuenta y correr las pruebas:
+
+```bash
+docker compose run --rm api python manage.py migrate
+```
+
+```bash
+docker compose run --rm api python manage.py crear_usuario maria --rol admin --nombre "María López"
+```
+
+```bash
+docker compose run --rm api python manage.py test
+```
+
+Es el mismo entorno que la integración continua (PostGIS 3.4 y GDAL 3.10 de Debian trixie). Solo es para desarrollo: la contraseña
+de la base es fija y `DEBUG` está activo.
+
+## Puesta en marcha (desarrollo, sin Docker)
 
 Desde `backend/`:
 
@@ -62,7 +97,7 @@ En Git Bash para Windows antepón `MSYS_NO_PATHCONV=1` a ese último comando: si
 .venv/Scripts/python manage.py test
 ```
 
-Son 80 pruebas. Cubren:
+Son 85 pruebas. Cubren:
 
 | Área | Qué se prueba |
 |---|---|
@@ -73,7 +108,9 @@ Son 80 pruebas. Cubren:
 | Puntos | Acceso solo con sesión, ids del servidor, valores por omisión, validación de coordenadas, altitud, fecha, hora y textos, edición parcial, permisos por autor o administración, lote de todo o nada. |
 | Fotografías | PNG, JPEG y WebP; tipo declarado contra contenido; SVG, HTML, GIF y enlaces externos rechazados; límite de 2 MB y de resolución; metadatos EXIF eliminados; conservar, quitar y reemplazar; borrado del archivo. |
 
-La integración continua corre las mismas pruebas contra PostgreSQL 16 y comprueba que no falten migraciones.
+La integración continua corre las mismas pruebas contra PostgreSQL 16 con PostGIS 3.4 y comprueba que no falten migraciones.
+Las pruebas de geometría cubren el guardado como punto WGS 84, la edición parcial de coordenadas, una consulta espacial
+(`ubicacion__within`) y la migración de `lat`/`lon` a geometría en ida y vuelta.
 
 ## Configuración
 
@@ -84,7 +121,8 @@ Todo se define con variables de entorno. Hay una plantilla en [.env.example](.en
 | `GEOPORTAL_SECRET_KEY` | Clave secreta de Django. **Obligatoria** sin `DEBUG`. | Ninguna |
 | `GEOPORTAL_ALLOWED_HOSTS` | Dominios permitidos, separados por comas. **Obligatoria** sin `DEBUG`. | `127.0.0.1,localhost` con `DEBUG` |
 | `GEOPORTAL_DEBUG` | Modo de desarrollo. Nunca en producción. | `0` |
-| `GEOPORTAL_DATABASE_URL` | `postgresql://usuario:clave@host:puerto/base` o `sqlite:///ruta`. | SQLite en la carpeta de datos |
+| `GEOPORTAL_DATABASE_URL` | `postgresql://usuario:clave@host:puerto/base` (PostGIS) o `sqlite:///ruta` (SpatiaLite). | SpatiaLite en la carpeta de datos |
+| `GEOPORTAL_GDAL_LIBRARY_PATH`, `GEOPORTAL_GEOS_LIBRARY_PATH`, `GEOPORTAL_SPATIALITE_LIBRARY_PATH` | Ruta de cada biblioteca geográfica si no se encuentra sola (habitual en Windows). | Búsqueda automática |
 | `GEOPORTAL_DATA_DIR` | Carpeta de datos: fotografías y, sin PostgreSQL, la base. nginx no debe servirla. | `backend/datos` |
 | `GEOPORTAL_TRUST_PROXY` | Detrás de nginx: confía en `X-Forwarded-For` y `X-Forwarded-Proto`. | `0` |
 | `GEOPORTAL_CSRF_TRUSTED_ORIGINS` | Orígenes de confianza para CSRF, por ejemplo `https://geoportal.ejemplo.mx`. | Ninguno |
@@ -171,7 +209,7 @@ gunicorn config.wsgi --bind 127.0.0.1:8000 --workers 3
 
 5. nginx reenvía `/api/` a `127.0.0.1:8000` según [deploy/nginx-seguridad.conf](../deploy/nginx-seguridad.conf).
 
-Pendiente de verificar en un servidor real: gunicorn, PostgreSQL fuera de la integración continua y la configuración con TLS.
+Pendiente de verificar en un servidor real: gunicorn, PostgreSQL con PostGIS fuera de la integración continua y la configuración con TLS.
 La guía de operación completa es parte de la fase 6.
 
 ## Estructura
@@ -180,7 +218,8 @@ La guía de operación completa es parte de la fase 6.
 backend/
 ├── manage.py
 ├── requirements.txt          # Django y Pillow
-├── requirements-prod.txt     # + gunicorn y psycopg
+├── requirements-prod.txt     # + gunicorn y psycopg (GDAL y GEOS se instalan en el sistema)
+├── Dockerfile, docker-compose.yml  # Desarrollo y pruebas con PostGIS sin instalar nada más
 ├── .env.example              # Plantilla de variables (sin secretos)
 ├── config/                   # Configuración, rutas y WSGI
 ├── nucleo/                   # Errores JSON, cabeceras, bitácora, salud y ayudas de pruebas

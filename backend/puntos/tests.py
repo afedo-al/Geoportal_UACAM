@@ -3,7 +3,9 @@ import io
 import tempfile
 from pathlib import Path
 
-from django.test import TestCase, override_settings
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TestCase, TransactionTestCase, override_settings
 from PIL import Image
 
 from cuentas.models import ADMIN
@@ -341,3 +343,64 @@ class FotosTest(PuntosBase):
         p = self.crear(photo=imagen()).json()
         nombres = [f.name for f in (Path(self._carpeta.name) / 'fotos').glob('*.*')]
         self.assertEqual(nombres, [f"{p['id']}.png"])
+
+
+class GeometriaTest(PuntosBase):
+    """Fase C: la ubicación se guarda como geometría PostGIS, pero la API sigue hablando de lat y lon."""
+
+    def test_se_guarda_como_punto_wgs84(self):
+        id = self.crear().json()['id']
+        u = Punto.objects.get(pk=id).ubicacion
+        self.assertEqual((u.geom_type, u.srid, u.x, u.y), ('Point', 4326, -90.5231, 19.8452))
+
+    def test_editar_una_coordenada_conserva_la_otra(self):
+        id = self.crear().json()['id']
+        p = self.ana.put(f'/api/puntos/{id}', {'lat': 19.5}).json()
+        self.assertEqual((p['lat'], p['lon']), (19.5, -90.5231))
+        u = Punto.objects.get(pk=id).ubicacion
+        self.assertEqual((u.x, u.y), (-90.5231, 19.5))
+
+    def test_consultas_espaciales(self):
+        from django.contrib.gis.geos import Polygon
+
+        dentro = self.crear(name='Dentro').json()['id']
+        self.crear(name='Fuera', lat=18.5, lon=-88.3)
+        caja = Polygon.from_bbox((-91.0, 19.5, -90.0, 20.0))
+        caja.srid = 4326
+        self.assertEqual(list(Punto.objects.filter(ubicacion__within=caja).values_list('id', flat=True)), [dentro])
+
+    def test_el_lote_guarda_geometrias(self):
+        r = self.ana.post('/api/puntos/lote', {'puntos': [BASE, {**BASE, 'lat': 18.0, 'lon': -89.0}]})
+        self.assertEqual(r.status_code, 201)
+        coords = sorted((p.ubicacion.x, p.ubicacion.y) for p in Punto.objects.all())
+        self.assertEqual(coords, [(-90.5231, 19.8452), (-89.0, 18.0)])
+
+
+class MigracionGeometriaTest(TransactionTestCase):
+    """La migración 0002 copia lat y lon existentes a la geometría y, al revertirse, las recupera."""
+
+    antes = [('puntos', '0001_initial')]
+    despues = [('puntos', '0002_ubicacion_geometria')]
+
+    def migrar(self, destino):
+        ejecutor = MigrationExecutor(connection)
+        ejecutor.loader.build_graph()
+        ejecutor.migrate(destino)
+        return ejecutor.loader.project_state(destino).apps
+
+    def tearDown(self):
+        self.migrar(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+    def test_ida_y_vuelta(self):
+        apps = self.migrar(self.antes)
+        Viejo = apps.get_model('puntos', 'Punto')
+        Viejo.objects.create(id='P-viejo', nombre='Pozo', lat=19.8452, lon=-90.5231, tipo='Pozo')
+
+        apps = self.migrar(self.despues)
+        u = apps.get_model('puntos', 'Punto').objects.get(pk='P-viejo').ubicacion
+        self.assertEqual((u.srid, u.x, u.y), (4326, -90.5231, 19.8452))
+
+        apps = self.migrar(self.antes)
+        v = apps.get_model('puntos', 'Punto').objects.get(pk='P-viejo')
+        self.assertEqual((v.lat, v.lon), (19.8452, -90.5231))
+        v.delete()

@@ -57,6 +57,7 @@ El `id` lo genera el servidor. `PUT` cambia solo lo que se manda. En `photo`: au
 
 `GET /puntos`, `POST /puntos`, `PUT /puntos/:id`, `DELETE /puntos/:id`, `POST /puntos/lote` `{ puntos: [...] }`.
 Campos del punto: `id, name, lat, lon, altitude (m, -500..9000, opcional), property, author, type, description, date, time, photo`.
+En el servidor la ubicación se guarda como geometría PostGIS (`Point`, SRID 4326, x = `lon`, y = `lat`); el contrato no cambia y la API sigue enviando y recibiendo `lat` y `lon` en grados WGS 84.
 Importación de Excel: columnas `Name, X, Y, Autor`; X e Y en grados WGS 84 o en metros UTM 15N/16N (el cliente convierte y envía `lat`/`lon`).
 
 ## Pendiente del lado del cliente al conectar el servidor
