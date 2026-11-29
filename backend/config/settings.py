@@ -163,6 +163,29 @@ INTENTOS_MAX = 5                 # accesos fallidos antes de bloquear
 INTENTOS_VENTANA_MIN = 15        # minutos que dura el bloqueo
 INTENTOS_MAX_POR_IP = 30
 
+# ---------------- tareas en segundo plano (Celery + Redis) ----------------
+# Fase D: la validación y conversión de cargas se harán en un proceso aparte (worker) que recibe las tareas por Redis.
+# Sin GEOPORTAL_REDIS_URL las tareas corren en el mismo proceso que la petición (solo sirve para desarrollo y pruebas;
+# `check --deploy` lo avisa).
+REDIS_URL = env('REDIS_URL')
+if REDIS_URL and not REDIS_URL.startswith(('redis://', 'rediss://')):
+    raise ImproperlyConfigured('GEOPORTAL_REDIS_URL debe empezar con redis:// o rediss://.')
+CELERY_BROKER_URL = REDIS_URL or 'memory://'
+CELERY_TASK_ALWAYS_EAGER = not REDIS_URL
+CELERY_TASK_EAGER_PROPAGATES = True
+CELERY_TASK_IGNORE_RESULT = True               # el estado de cada carga vivirá en PostgreSQL, no en Redis
+CELERY_ACCEPT_CONTENT = ['json']               # nunca pickle: un mensaje no puede ejecutar código al leerse
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TASK_ACKS_LATE = True                   # si el worker cae a mitad de una tarea, se vuelve a entregar
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1          # las tareas serán largas: una a la vez por proceso
+CELERY_TASK_SOFT_TIME_LIMIT = env_int('TASK_SOFT_LIMIT_S', 600)
+CELERY_TASK_TIME_LIMIT = CELERY_TASK_SOFT_TIME_LIMIT + 60
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BROKER_TRANSPORT_OPTIONS = {'visibility_timeout': CELERY_TASK_TIME_LIMIT * 2}
+CELERY_TIMEZONE = 'America/Merida'
+
 # Cuenta de demostración: solo existe con DEBUG y si se definen estas variables. Nunca en producción.
 CUENTA_DEMO = None
 if DEBUG and env('DEMO_USUARIO') and env('DEMO_CONTRASENA'):

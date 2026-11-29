@@ -9,7 +9,7 @@ Geoportal para reunir, revisar, consultar y publicar con control la información
 ![Node >= 20.19](https://img.shields.io/badge/Node-%E2%89%A5%2020.19-339933)
 ![Django 5.2](https://img.shields.io/badge/Django-5.2-0c4b33)
 ![Python >= 3.12](https://img.shields.io/badge/Python-%E2%89%A5%203.12-3776ab)
-![Pruebas](https://img.shields.io/badge/pruebas-41%20web%20%C2%B7%2085%20backend-informational)
+![Pruebas](https://img.shields.io/badge/pruebas-41%20web%20%C2%B7%2091%20backend-informational)
 ![Licencia](https://img.shields.io/badge/licencia-sin%20definir-lightgrey)
 
 > Este repositorio es una implementación de desarrollo. No es el repositorio oficial de la UACAM ni del CEDESU.
@@ -96,6 +96,8 @@ flowchart LR
     API["Sesiones y roles · Puntos de campo"]
     PEND["Cargas, revisión y capas (pendiente)"]
   end
+  REDIS[("Redis: cola de tareas")]
+  WORKER["Worker Celery (cargas, fase D)"]
   DB[("PostgreSQL + PostGIS")]
   FOTOS[("Carpeta de datos: fotografías")]
   TILES["Teselas: OpenStreetMap, Esri, OpenTopoMap"]
@@ -103,6 +105,9 @@ flowchart LR
   NGINX -->|"/api"| API
   API --> DB
   API --> FOTOS
+  API -->|"tareas"| REDIS
+  REDIS --> WORKER
+  WORKER --> DB
   OL -->|"teselas del mapa base"| TILES
 ```
 
@@ -359,7 +364,7 @@ Servicio de publicación, desde `backend/`:
 .venv/Scripts/python manage.py test
 ```
 
-Son 85 pruebas: sesiones, bloqueo por intentos, roles, CSRF, bitácora, puntos, lotes, fotografías y geometría PostGIS ([detalle](backend/README.md#pruebas)).
+Son 91 pruebas: sesiones, bloqueo por intentos, roles, CSRF, bitácora, puntos, lotes, fotografías, geometría PostGIS y tareas con Redis ([detalle](backend/README.md#pruebas)).
 
 No hay pruebas automatizadas de las vistas de la interfaz ni de integración con navegador. La integración continua ejecuta `npm run verify` y las pruebas del servicio contra PostgreSQL 16 con PostGIS en cada push y pull request a `main` ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 

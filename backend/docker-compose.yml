@@ -1,6 +1,7 @@
-# Desarrollo local con PostGIS, sin instalar GDAL ni PostgreSQL en el equipo.
-#   docker compose up -d                              base y servicio en http://127.0.0.1:8000
-#   docker compose run --rm api python manage.py test pruebas contra PostGIS
+# Desarrollo local con PostGIS, Redis y un worker de Celery, sin instalar GDAL ni PostgreSQL en el equipo.
+#   docker compose up -d                              base, Redis, worker y servicio en http://127.0.0.1:8000
+#   docker compose run --rm api python manage.py test pruebas contra PostGIS y Redis
+#   docker compose exec worker celery -A config call nucleo.ping   comprueba que el worker recibe tareas
 # Solo para desarrollo: la contraseña de la base es fija y DEBUG está activo.
 name: deltamap
 
@@ -21,11 +22,24 @@ services:
       timeout: 5s
       retries: 10
 
-  api:
+  # Cola de tareas. No se publica ningún puerto: solo la alcanzan el servicio y el worker dentro de la red de Compose.
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api: &servicio
     build: .
     environment:
       GEOPORTAL_DEBUG: "1"
       GEOPORTAL_DATABASE_URL: postgresql://geoportal:geoportal@db:5432/geoportal
+      GEOPORTAL_REDIS_URL: redis://redis:6379/0
       GEOPORTAL_DATA_DIR: /app/datos
     volumes:
       - .:/app
@@ -34,6 +48,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Procesa las tareas en segundo plano (fase D: validación y conversión de cargas).
+  worker:
+    <<: *servicio
+    command: ["celery", "-A", "config", "worker", "--loglevel", "INFO", "--concurrency", "2"]
+    ports: []
 
 volumes:
   postgis:
+  redis:
