@@ -3,15 +3,13 @@
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import OLMap from 'ol/Map.js';
 import View from 'ol/View.js';
-import TileLayer from 'ol/layer/Tile.js';
-import XYZ from 'ol/source/XYZ.js';
 import VectorLayer from 'ol/layer/Vector.js';
 import VectorSource from 'ol/source/Vector.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
 import Overlay from 'ol/Overlay.js';
 import { defaults as defaultControls } from 'ol/control/defaults.js';
 import { fromLonLat } from 'ol/proj.js';
-import { BASEMAPS, vectorStyle } from '../stores/map.js';
+import { addBaseTo, vectorStyle } from '../stores/map.js';
 
 const props = defineProps({ geojson: { type: Object, default: null } });
 const el = ref(null);
@@ -42,16 +40,16 @@ function onMove(e) {
 }
 
 onMounted(() => {
-  const osm = BASEMAPS.osm;
   layer = new VectorLayer({ source: new VectorSource(), style });
   tipEl = document.createElement('div'); tipEl.className = 'map-tip';
   tip = new Overlay({ element: tipEl, offset: [0, -12], positioning: 'bottom-center', stopEvent: false });
   map = new OLMap({
     target: el.value,
-    layers: [new TileLayer({ source: new XYZ({ url: osm.url, maxZoom: osm.maxZoom, attributions: osm.attributions, crossOrigin: 'anonymous' }) }), layer],
+    layers: [layer],
     controls: defaultControls({ rotate: false, attributionOptions: { collapsible: false, tipLabel: 'Atribuciones' }, zoomOptions: { zoomInTipLabel: 'Acercar', zoomOutTipLabel: 'Alejar' } }),
     view: new View({ center: fromLonLat([-90.5, 19.3]), zoom: 6, maxZoom: 19 })
   });
+  addBaseTo(map, 'calles');
   map.addOverlay(tip);
   map.on('pointermove', onMove);
   draw();

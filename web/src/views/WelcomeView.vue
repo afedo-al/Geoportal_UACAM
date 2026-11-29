@@ -5,8 +5,6 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import OLMap from 'ol/Map.js';
 import View from 'ol/View.js';
-import TileLayer from 'ol/layer/Tile.js';
-import XYZ from 'ol/source/XYZ.js';
 import VectorLayer from 'ol/layer/Vector.js';
 import VectorSource from 'ol/source/Vector.js';
 import Feature from 'ol/Feature.js';
@@ -21,8 +19,7 @@ import { PLACES } from '../lib/datasets.js';
 import { studyList, showLayerInfo } from '../stores/layers.js';
 import { session } from '../stores/session.js';
 import { fmtDate } from '../lib/format.js';
-import { BASEMAPS } from '../stores/map.js';
-import { crearCapaVectorial } from '../lib/vector-basemap.js';
+import { addBaseTo } from '../stores/map.js';
 
 const router = useRouter();
 const logoUacam = `${import.meta.env.BASE_URL}img/uacam.webp`;
@@ -102,7 +99,7 @@ onMounted(() => {
     layers: [markers],
     view: new View({ center: fromLonLat([-90.5, 19.2]), zoom: 6.8 })
   });
-  addBase();
+  addBaseTo(map, 'limpio');
   /* Al tocar un punto, el mapa va a ese lugar; si la persona mueve el mapa, el recorrido se detiene */
   map.on('singleclick', e => {
     const f = map.forEachFeatureAtPixel(e.pixel, ft => ft, { layerFilter: l => l === markers });
@@ -114,18 +111,6 @@ onMounted(() => {
   setTimeout(() => { if (map) fly(0); }, 400);
   if (!reduced) play();
 });
-
-/* Fondo: el mismo «Sin límites» del visor (MapTiler) si está configurado; si no, o si falla, OpenStreetMap */
-function addOsm() {
-  const osm = BASEMAPS.osm;
-  map?.getLayers().insertAt(0, new TileLayer({ source: new XYZ({ url: osm.url, maxZoom: osm.maxZoom, attributions: osm.attributions, crossOrigin: 'anonymous' }) }));
-}
-function addBase() {
-  if (!BASEMAPS.limpio) { addOsm(); return; }
-  crearCapaVectorial(BASEMAPS.limpio)
-    .then(layer => map?.getLayers().insertAt(0, layer))
-    .catch(addOsm);
-}
 
 onBeforeUnmount(() => { stop(); map?.setTarget(null); map = null; });
 </script>

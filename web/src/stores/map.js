@@ -25,30 +25,31 @@ import { START_BOUNDS, STATE_BOUNDS, formatCoord, scaleDenominator, niceScale, g
 import { safePhotoURL, fmtDay } from '../lib/format.js';
 import { CFG } from '../config.js';
 import { urlDelEstilo } from '../lib/basemap-style.js';
-import { crearCapaVectorial } from '../lib/vector-basemap.js';
+import { crearCapaBase, crearCapaVectorial } from '../lib/vector-basemap.js';
 
 /* ---------------- mapas base ---------------- */
 export const BASEMAPS = {
   /* Fondo discreto de CARTO (sin clave). Sus límites administrativos son tenues y no se pueden quitar. */
   claro: { urls: ['a', 'b', 'c', 'd'].map(s => `https://${s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png`), maxZoom: 19, attributions: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>' },
-  osm: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxZoom: 19, attributions: '© colaboradores de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' },
   satellite: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxZoom: 19, attributions: '© Esri, Maxar, Earthstar Geographics' },
   topo: { urls: ['a', 'b', 'c'].map(s => `https://${s}.tile.opentopomap.org/{z}/{x}/{y}.png`), maxZoom: 17, attributions: '© <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA), datos © OpenStreetMap' }
 };
 
-/* Estilo propio sin límites administrativos, solo si se configuró la clave y el estilo de MapTiler.
-   Es un estilo vectorial (style.json): el plan gratuito de MapTiler no da teselas PNG de los mapas propios.
-   OpenLayers lo dibuja con ol-mapbox-style. */
+/* Fondos de MapTiler, solo si se configuró la clave y el estilo propio. Son estilos vectoriales (style.json): el plan
+   gratuito de MapTiler no da teselas PNG de los mapas propios. OpenLayers los dibuja con ol-mapbox-style.
+   - «Sin límites» (limpio): el mapa propio, copia de Streets sin las capas de límites.
+   - «Calles» (calles): el estilo Streets estándar de MapTiler, con límites. Sustituye a las teselas de OpenStreetMap. */
+const ATRIBUCION_MAPTILER = '© <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">MapTiler</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a>';
 if (CFG.mapStyle.key && CFG.mapStyle.id) {
-  BASEMAPS.limpio = {
-    style: urlDelEstilo(CFG.mapStyle.id, CFG.mapStyle.key),
-    attributions: '© <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">MapTiler</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a>'
-  };
+  BASEMAPS.limpio = { style: urlDelEstilo(CFG.mapStyle.id, CFG.mapStyle.key), attributions: ATRIBUCION_MAPTILER };
+  BASEMAPS.calles = { style: urlDelEstilo('streets-v4', CFG.mapStyle.key), attributions: ATRIBUCION_MAPTILER };
 }
 
-/* Fondo inicial según la arquitectura: el estilo propio de MapTiler (opción A) si está configurado;
-   si no, el fondo discreto de CARTO (opción C). OpenStreetMap queda como opción manual: sus límites morados estorban a las capas. */
-const BASE_INICIAL = BASEMAPS.limpio ? 'limpio' : 'claro';
+/* Fondo inicial según la arquitectura: el estilo propio de MapTiler (opción A). Si no está configurado o falla, el
+   respaldo es la imagen de satélite de Esri: no pide clave. No se usan teselas de OpenStreetMap, y el fondo de CARTO
+   («Claro») ahora pide clave y sin ella muestra la marca «API KEY REQUIRED». */
+export const BASE_RESPALDO = 'satellite';
+const BASE_INICIAL = BASEMAPS.limpio ? 'limpio' : BASE_RESPALDO;
 
 export const mapState = reactive({
   ready: false,
@@ -70,7 +71,7 @@ let map = null;
 let baseLayer = null;
 let dblZoom = null;
 let netCount = { errors: 0, loaded: 0 };
-let vectorBase = null, vectorBasePromise = null;
+const vectorBases = {};          // nombre del fondo → promesa de su capa vectorial (se crea una sola vez)
 const sources = {};
 const gpsById = new Map();
 
@@ -191,6 +192,13 @@ async function loadVectorBase(def) {
   return layer;
 }
 
+/* Solo se ve la capa vectorial del fondo elegido; las demás quedan ocultas */
+function showVectorBase(name) {
+  for (const [nombre, promesa] of Object.entries(vectorBases)) {
+    promesa.then(layer => layer.setVisible(nombre === name && mapState.base === name), () => {});
+  }
+}
+
 export function setBasemap(name) {
   const def = BASEMAPS[name];
   if (!def || !baseLayer) return;
@@ -199,19 +207,19 @@ export function setBasemap(name) {
   setNet('idle', 'Mapa base: cargando…');
   if (def.style) {
     baseLayer.setVisible(false);
-    vectorBasePromise ||= loadVectorBase(def).then(layer => (vectorBase = layer));
-    vectorBasePromise.then(layer => {
-      layer.setVisible(mapState.base === name);
+    vectorBases[name] ||= loadVectorBase(def);
+    showVectorBase(name);
+    vectorBases[name].then(() => {
       if (mapState.base === name && navigator.onLine) setNet('', 'Mapa base: en línea');
     }).catch(() => {
-      vectorBasePromise = null;
+      delete vectorBases[name];
       if (mapState.base !== name) return;
-      showToast('error', 'No se pudo cargar el mapa base sin límites', 'Se muestra el fondo claro. Revisa la clave de MapTiler y sus orígenes permitidos.');
-      setBasemap('claro');
+      showToast('error', 'No se pudo cargar el mapa base de MapTiler', 'Se muestra la imagen de satélite. Revisa la clave de MapTiler y sus orígenes permitidos.');
+      setBasemap(BASE_RESPALDO);
     });
     return;
   }
-  vectorBase?.setVisible(false);
+  showVectorBase(null);
   baseLayer.setVisible(true);
   const source = new XYZ({ url: def.url, urls: def.urls, maxZoom: def.maxZoom, attributions: def.attributions, crossOrigin: 'anonymous' });
   watchTiles(source);
@@ -469,4 +477,13 @@ export function fitStart() {
   map.getView().fit(boundsToExtent(START_BOUNDS), { padding: padding(), duration: 0 });
   fitted = true;
   flush();
+}
+
+/* Fondo para los mapas pequeños (bienvenida, captura GPS y vista previa): el pedido si existe y carga; si no, satélite */
+export function addBaseTo(targetMap, name) {
+  const def = BASEMAPS[name] || BASEMAPS[BASE_RESPALDO];
+  const poner = layer => targetMap.getLayers().insertAt(0, layer);
+  crearCapaBase(def)
+    .then(poner)
+    .catch(() => crearCapaBase(BASEMAPS[BASE_RESPALDO]).then(poner));
 }

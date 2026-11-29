@@ -5,8 +5,6 @@
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import OLMap from 'ol/Map.js';
 import View from 'ol/View.js';
-import TileLayer from 'ol/layer/Tile.js';
-import XYZ from 'ol/source/XYZ.js';
 import VectorLayer from 'ol/layer/Vector.js';
 import VectorSource from 'ol/source/Vector.js';
 import Feature from 'ol/Feature.js';
@@ -15,7 +13,7 @@ import Overlay from 'ol/Overlay.js';
 import { Style, Stroke, Fill, Circle as CircleStyle } from 'ol/style.js';
 import { defaults as defaultControls } from 'ol/control/defaults.js';
 import { fromLonLat, toLonLat, transformExtent } from 'ol/proj.js';
-import { BASEMAPS } from '../stores/map.js';
+import { addBaseTo } from '../stores/map.js';
 import { STATE_BOUNDS } from '../lib/geo.js';
 
 const props = defineProps({
@@ -76,7 +74,6 @@ function reveal(lon, lat) {
 function hitAt(pixel) { return map.forEachFeatureAtPixel(pixel, f => (f.get('gpsId') ? f : null), { hitTolerance: 4, layerFilter: l => l.getSource() === pointsSrc }); }
 
 onMounted(() => {
-  const osm = BASEMAPS.osm;
   pointsSrc = new VectorSource();
   draftSrc = new VectorSource();
   tipEl = document.createElement('div'); tipEl.className = 'map-tip';
@@ -84,13 +81,13 @@ onMounted(() => {
   map = new OLMap({
     target: el.value,
     layers: [
-      new TileLayer({ source: new XYZ({ url: osm.url, maxZoom: osm.maxZoom, attributions: osm.attributions, crossOrigin: 'anonymous' }) }),
       new VectorLayer({ source: pointsSrc, zIndex: 2 }),
       new VectorLayer({ source: draftSrc, style: draftStyle, zIndex: 3 })
     ],
     controls: defaultControls({ rotate: false, attributionOptions: { collapsible: false, tipLabel: 'Atribuciones' }, zoomOptions: { zoomInTipLabel: 'Acercar', zoomOutTipLabel: 'Alejar' } }),
     view: new View({ center: fromLonLat([-90.5, 19.3]), zoom: 7, maxZoom: 19 })
   });
+  addBaseTo(map, 'calles');            // calles de MapTiler para ubicar el punto; si falla, satélite
   map.addOverlay(tip);
   const [[s, w], [n, e]] = STATE_BOUNDS;
   map.getView().fit(transformExtent([w, s, e, n], 'EPSG:4326', 'EPSG:3857'), { padding: [24, 24, 24, 24] });
