@@ -1,6 +1,6 @@
 # Seguridad del Geoportal CEDESU
 
-Este documento resume los controles de la interfaz (`web/`, Vue 3 y OpenLayers) y lo que falta para producción, empezando por el servicio de publicación, que aún no existe. La validación en el navegador es una primera barrera: **nunca sustituye la validación del servidor**, porque un atacante puede saltarse el JavaScript y enviar archivos directamente a la API.
+Este documento resume los controles de la interfaz (`web/`, Vue 3 y OpenLayers) y lo que falta para producción, y lo que ya hace el servicio de publicación (sección 4). La validación en el navegador es una primera barrera: **nunca sustituye la validación del servidor**, porque un atacante puede saltarse el JavaScript y enviar archivos directamente a la API.
 
 ## 1. Carga de archivos (`web/src/lib/filecheck.js`, `ingest-core.js`, `ingest.worker.js` y `web/src/stores/upload.js`)
 
@@ -48,6 +48,20 @@ cd web && npm run preview   # build de producción: http://127.0.0.1:5175, con C
 
 Los puertos se publican solo en `127.0.0.1`.
 
-## 4. Servicio de publicación (pendiente)
+## 4. Servicio de publicación (`backend/`)
 
-No hay servidor en este repositorio. Según el RPT-003 (secciones 8 y 12) debe ofrecer: cuentas personales con segundo factor, cookies `HttpOnly`/`Secure`/`SameSite`, protección CSRF y límite de intentos; recepción en cuarentena fuera de la raíz web; antivirus y conversión con GDAL en un worker aislado sin red; estados de la carga con publicación atómica y versiones; bitácora que nadie pueda modificar; y comprobación de sesión y rol en cada petición (401/403). La validación del navegador descrita arriba no sustituye a ninguno de estos controles.
+Lo que pide el RPT-003 (secciones 8 y 12) y en qué estado está:
+
+| Control | Estado |
+|---|---|
+| Cookies `HttpOnly`/`Secure`/`SameSite`, CSRF, límite de intentos, sesión y rol en cada petición (401/403) | Hecho (fases 0 a 2) |
+| Bitácora que el código no puede modificar ni borrar | Hecho |
+| Recepción en cuarentena fuera de la raíz web (`DATA_DIR/cuarentena/<id>/`, permisos `0700`/`0600`, nombres puestos por el servidor) | Hecho (fase D) |
+| Segunda validación en el servidor: nombres, combinaciones de archivos, huella SHA-256, tamaño, firmas de contenido, ZIP (rutas, cifrado, programas, anidados, bombas), XML sin DOCTYPE ni entidades, Excel sin macros | Hecho (fase D, `backend/cargas/almacen.py`) |
+| Antivirus (ClamAV por TCP) antes de abrir los archivos; lo infectado se borra | Hecho (fase D) |
+| Conversión con GDAL/OGR (GDAL 3.9 o superior) en un worker de Celery, con mensajes solo en JSON y límite de tiempo | Hecho (fase D) |
+| Aislar el worker de la red (que solo alcance PostgreSQL, Redis y clamd) | Pendiente (fase G, despliegue) |
+| Estados de la carga con publicación atómica y versiones | Pendiente (fase E) |
+| Cuentas personales con segundo factor | Pendiente (fase G) |
+
+La validación del navegador descrita arriba no sustituye a ninguno de estos controles: el servidor la repite completa.

@@ -58,9 +58,11 @@ INSTALLED_APPS = [
     'django.contrib.gis',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
+    'rest_framework',
     'nucleo',
     'cuentas',
     'puntos',
+    'cargas',
 ]
 
 MIDDLEWARE = [
@@ -154,6 +156,17 @@ if COOKIES_SEGURAS:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
+# ---------------- Django REST Framework ----------------
+# Solo JSON (sin la interfaz navegable), sesión con CSRF y errores con la forma `{ "detalle": ... }`.
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework.authentication.SessionAuthentication'],
+    'DEFAULT_PERMISSION_CLASSES': ['nucleo.drf.ConSesion'],
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
+    'DEFAULT_PARSER_CLASSES': ['rest_framework.parsers.JSONParser', 'rest_framework.parsers.MultiPartParser'],
+    'EXCEPTION_HANDLER': 'nucleo.drf.manejar_error',
+    'UNAUTHENTICATED_USER': 'django.contrib.auth.models.AnonymousUser',
+}
+
 # ---------------- límites ----------------
 DATA_UPLOAD_MAX_MEMORY_SIZE = env_int('MAX_BODY_MB', 40) * 1024 * 1024   # un lote con fotografías cabe aquí
 FOTO_MAX_BYTES = 2 * 1024 * 1024
@@ -162,6 +175,26 @@ PUNTOS_MAX_POR_LOTE = 2000
 INTENTOS_MAX = 5                 # accesos fallidos antes de bloquear
 INTENTOS_VENTANA_MIN = 15        # minutos que dura el bloqueo
 INTENTOS_MAX_POR_IP = 30
+
+# ---------------- cargas de capas (fase D) ----------------
+# Los archivos llegan a una cuarentena privada dentro de la carpeta de datos (nunca la sirve nginx), se pasan por ClamAV
+# y se leen con GDAL/OGR en el worker. nginx admite hasta 410 MB por petición (deploy/nginx-seguridad.conf).
+CARGA_MAX_MB = env_int('UPLOAD_MAX_MB', 400)                # todos los archivos de una carga
+CARGA_ARCHIVO_MAX_MB = env_int('UPLOAD_FILE_MAX_MB', 200)  # cada archivo
+CARGA_MAX_ARCHIVOS = 20
+CARGA_MAX_ENTIDADES = env_int('UPLOAD_MAX_FEATURES', 500_000)
+ZIP_MAX_ENTRADAS = 300
+ZIP_MAX_DESCOMPRIMIDO_MB = env_int('ZIP_MAX_UNCOMPRESSED_MB', 1024)
+ZIP_MAX_PROPORCION = 100                                    # descomprimido / comprimido: más es una bomba ZIP
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024               # lo mayor va a un archivo temporal, no a memoria
+FILE_UPLOAD_PERMISSIONS = 0o600
+FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o700
+
+# Antivirus: clamd por TCP (en el mismo servidor). Sin GEOPORTAL_CLAMAV_HOST las cargas no se escanean, la revisión
+# lo indica y `check --deploy` lo avisa.
+CLAMAV_HOST = env('CLAMAV_HOST')
+CLAMAV_PORT = env_int('CLAMAV_PORT', 3310)
+CLAMAV_TIMEOUT_S = env_int('CLAMAV_TIMEOUT_S', 120)
 
 # ---------------- tareas en segundo plano (Celery + Redis) ----------------
 # Fase D: la validación y conversión de cargas se harán en un proceso aparte (worker) que recibe las tareas por Redis.
