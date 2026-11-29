@@ -4,7 +4,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-from django.test import Client, TestCase
+import unittest
+
+from django.conf import settings
+from django.test import Client, SimpleTestCase, TestCase
 
 from nucleo.bitacora import registrar
 from nucleo.models import RegistroBitacora
@@ -85,7 +88,52 @@ class ConfiguracionTest(TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn('GEOPORTAL_ALLOWED_HOSTS', r.stderr)
 
+    def test_una_url_de_redis_invalida_no_arranca(self):
+        r = self._comprobar(GEOPORTAL_SECRET_KEY='x' * 60, GEOPORTAL_ALLOWED_HOSTS='ejemplo.test', GEOPORTAL_REDIS_URL='http://redis:6379')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('GEOPORTAL_REDIS_URL', r.stderr)
+
     def test_con_la_configuracion_minima_arranca(self):
         with tempfile.TemporaryDirectory() as carpeta:
             r = self._comprobar(GEOPORTAL_SECRET_KEY='x' * 60, GEOPORTAL_ALLOWED_HOSTS='ejemplo.test', GEOPORTAL_DATA_DIR=carpeta)
         self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class TareasTest(SimpleTestCase):
+    """Fase D: Celery con Redis. Sin Redis las tareas corren en el mismo proceso; con Redis, en un worker."""
+
+    def test_la_tarea_de_prueba_se_ejecuta(self):
+        from nucleo.tasks import ping
+
+        self.assertEqual(ping.apply().get(), 'pong')
+
+    def test_solo_json_nunca_pickle(self):
+        from config import celery_app
+
+        self.assertEqual(celery_app.conf.accept_content, ['json'])
+        self.assertEqual((celery_app.conf.task_serializer, celery_app.conf.result_serializer), ('json', 'json'))
+
+    def test_la_configuracion_sigue_a_redis_url(self):
+        from config import celery_app
+
+        if settings.REDIS_URL:
+            self.assertEqual((celery_app.conf.broker_url, celery_app.conf.task_always_eager), (settings.REDIS_URL, False))
+        else:
+            self.assertEqual((celery_app.conf.broker_url, celery_app.conf.task_always_eager), ('memory://', True))
+
+    def test_sin_redis_el_chequeo_de_despliegue_avisa(self):
+        from nucleo.checks import tareas_en_segundo_plano
+
+        with self.settings(REDIS_URL=None):
+            self.assertEqual([a.id for a in tareas_en_segundo_plano(None)], ['nucleo.W001'])
+        with self.settings(REDIS_URL='redis://redis:6379/0'):
+            self.assertEqual(tareas_en_segundo_plano(None), [])
+
+    @unittest.skipUnless(settings.REDIS_URL, 'Sin GEOPORTAL_REDIS_URL no hay Redis con el cual hablar.')
+    def test_redis_responde(self):
+        from config import celery_app
+
+        with celery_app.connection_for_write() as conexion:
+            conexion.ensure_connection(max_retries=2)
+            cliente = conexion.default_channel.client
+            self.assertTrue(cliente.ping())

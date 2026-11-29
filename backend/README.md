@@ -7,7 +7,8 @@ API en Django que respalda la interfaz de `web/`. Esta primera entrega cubre las
 | 0 · Fundación | Proyecto Django, configuración por variables de entorno, salud, CI con PostgreSQL | Hecha |
 | 1 · Sesiones y roles | Entrar y salir, roles `admin` e `investigador`, bloqueo por intentos, bitácora | Hecha |
 | 2 · Puntos de campo | Alta, edición y baja de puntos, importación por lote, fotografías | Hecha |
-| C · GeoDjango y PostGIS (documento de arquitectura) | La ubicación del punto es una geometría `Point` SRID 4326 con índice espacial; la API sigue enviando `lat` y `lon` | Hecha, por verificar en CI |
+| C · GeoDjango y PostGIS (documento de arquitectura) | La ubicación del punto es una geometría `Point` SRID 4326 con índice espacial; la API sigue enviando `lat` y `lon` | Hecha |
+| D · Preparación: Redis y Celery | Cola de tareas en Redis, worker de Celery, solo mensajes JSON, chequeo de despliegue que exige Redis | Hecha (aún sin tareas de cargas) |
 | 3 a 7 | Cargas, segunda revisión, publicación, despliegue y aceptación | Pendientes |
 
 ## Requisitos
@@ -25,13 +26,14 @@ API en Django que respalda la interfaz de `web/`. Esta primera entrega cubre las
 
 ## Puesta en marcha con Docker (recomendada)
 
-Con Docker Desktop no hace falta instalar GDAL, GEOS ni PostgreSQL en el equipo. Desde `backend/`:
+Con Docker Desktop no hace falta instalar GDAL, GEOS, PostgreSQL ni Redis en el equipo. Desde `backend/`:
 
 ```bash
 docker compose up -d
 ```
 
-Levanta PostGIS 16 (en `127.0.0.1:5433`) y el servicio en `http://127.0.0.1:8000`, con el código montado para que los
+Levanta PostGIS 16 (en `127.0.0.1:5433`), Redis (sin puerto publicado), un worker de Celery y el servicio en
+`http://127.0.0.1:8000`, con el código montado para que los
 cambios se vean al momento. Migrar, crear una cuenta y correr las pruebas:
 
 ```bash
@@ -44,6 +46,12 @@ docker compose run --rm api python manage.py crear_usuario maria --rol admin --n
 
 ```bash
 docker compose run --rm api python manage.py test
+```
+
+Para comprobar que el worker recibe tareas por Redis (responde `pong` en `docker compose logs worker`):
+
+```bash
+docker compose exec worker celery -A config call nucleo.ping
 ```
 
 Es el mismo entorno que la integración continua (PostGIS 3.4 y GDAL 3.10 de Debian trixie). Solo es para desarrollo: la contraseña
@@ -110,7 +118,7 @@ En Git Bash para Windows antepón `MSYS_NO_PATHCONV=1` a ese último comando: si
 .venv/Scripts/python manage.py test
 ```
 
-Son 85 pruebas. Cubren:
+Son 91 pruebas. Cubren:
 
 | Área | Qué se prueba |
 |---|---|
@@ -119,9 +127,10 @@ Son 85 pruebas. Cubren:
 | Bloqueo | Cinco fallos bloquean la cuenta aunque luego la contraseña sea correcta; no afecta a otras cuentas; cuenta igual con usuario o correo; termina con el tiempo; bloqueo por dirección. |
 | Cuentas | Comando `crear_usuario`: rol, contraseña débil, usuario o correo repetidos. |
 | Puntos | Acceso solo con sesión, ids del servidor, valores por omisión, validación de coordenadas, altitud, fecha, hora y textos, edición parcial, permisos por autor o administración, lote de todo o nada. |
+| Tareas | La tarea de prueba se ejecuta; solo JSON (nunca pickle); sin Redis corren en el proceso y con Redis van al worker; Redis responde; el chequeo de despliegue avisa sin Redis; una URL de Redis inválida impide arrancar. |
 | Fotografías | PNG, JPEG y WebP; tipo declarado contra contenido; SVG, HTML, GIF y enlaces externos rechazados; límite de 2 MB y de resolución; metadatos EXIF eliminados; conservar, quitar y reemplazar; borrado del archivo. |
 
-La integración continua corre las mismas pruebas contra PostgreSQL 16 con PostGIS 3.4 y comprueba que no falten migraciones.
+La integración continua corre las mismas pruebas contra PostgreSQL 16 con PostGIS 3.4 y Redis 7.4, y comprueba que no falten migraciones.
 Las pruebas de geometría cubren el guardado como punto WGS 84, la edición parcial de coordenadas, una consulta espacial
 (`ubicacion__within`) y la migración de `lat`/`lon` a geometría en ida y vuelta.
 
@@ -143,6 +152,8 @@ Todo se define con variables de entorno. Hay una plantilla en [.env.example](.en
 | `GEOPORTAL_SESSION_MAX_HOURS` | Duración máxima de una sesión. | `8` |
 | `GEOPORTAL_IDLE_MINUTES` | Cierre por inactividad. | `30` |
 | `GEOPORTAL_MAX_BODY_MB` | Tamaño máximo de un cuerpo JSON (un lote con fotos). | `40` |
+| `GEOPORTAL_REDIS_URL` | Cola de tareas en segundo plano: `redis://host:6379/0` (o `rediss://` con TLS). Sin ella las tareas corren dentro de la petición y `check --deploy` avisa (`nucleo.W001`). | Ninguna |
+| `GEOPORTAL_TASK_SOFT_LIMIT_S` | Segundos que puede durar una tarea antes de pedirle que se detenga; un minuto después se corta. | `600` |
 | `GEOPORTAL_LOG_LEVEL` | Nivel de registro. | `INFO` |
 | `GEOPORTAL_DEMO_USUARIO`, `GEOPORTAL_DEMO_CONTRASENA` | Cuenta que `GET /api/demo` muestra en el diálogo de acceso. Solo con `DEBUG`. | Ninguna |
 
@@ -220,9 +231,15 @@ pip install -r requirements-prod.txt
 gunicorn config.wsgi --bind 127.0.0.1:8000 --workers 3
 ```
 
-5. nginx reenvía `/api/` a `127.0.0.1:8000` según [deploy/nginx-seguridad.conf](../deploy/nginx-seguridad.conf).
+5. Arrancar el worker de Celery con las mismas variables (Redis local, sin exponerlo a la red):
 
-Pendiente de verificar en un servidor real: gunicorn, PostgreSQL con PostGIS fuera de la integración continua y la configuración con TLS.
+```bash
+celery -A config worker --loglevel INFO --concurrency 2
+```
+
+6. nginx reenvía `/api/` a `127.0.0.1:8000` según [deploy/nginx-seguridad.conf](../deploy/nginx-seguridad.conf).
+
+Pendiente de verificar en un servidor real: gunicorn, el worker de Celery con Redis, PostgreSQL con PostGIS fuera de la integración continua y la configuración con TLS.
 La guía de operación completa es parte de la fase 6.
 
 ## Estructura
@@ -234,8 +251,8 @@ backend/
 ├── requirements-prod.txt     # + gunicorn y psycopg (GDAL y GEOS se instalan en el sistema)
 ├── Dockerfile, docker-compose.yml  # Desarrollo y pruebas con PostGIS sin instalar nada más
 ├── .env.example              # Plantilla de variables (sin secretos)
-├── config/                   # Configuración, rutas y WSGI
-├── nucleo/                   # Errores JSON, cabeceras, bitácora, salud y ayudas de pruebas
+├── config/                   # Configuración, rutas, WSGI y aplicación Celery
+├── nucleo/                   # Errores JSON, cabeceras, bitácora, salud, tarea de prueba y ayudas de pruebas
 ├── cuentas/                  # Perfil y rol, sesión, bloqueo por intentos, comando crear_usuario
 └── puntos/                   # Modelo, validación, fotografías y vistas de los puntos de campo
 ```
