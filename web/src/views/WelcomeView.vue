@@ -12,6 +12,7 @@ import VectorSource from 'ol/source/Vector.js';
 import Feature from 'ol/Feature.js';
 import Point from 'ol/geom/Point.js';
 import Zoom from 'ol/control/Zoom.js';
+import Attribution from 'ol/control/Attribution.js';
 import { defaults as defaultInteractions } from 'ol/interaction/defaults.js';
 import { Style, Fill, Stroke, Circle as CircleStyle } from 'ol/style.js';
 import { fromLonLat } from 'ol/proj.js';
@@ -20,6 +21,8 @@ import { PLACES } from '../lib/datasets.js';
 import { studyList, showLayerInfo } from '../stores/layers.js';
 import { session } from '../stores/session.js';
 import { fmtDate } from '../lib/format.js';
+import { BASEMAPS } from '../stores/map.js';
+import { crearCapaVectorial } from '../lib/vector-basemap.js';
 
 const router = useRouter();
 const logoUacam = `${import.meta.env.BASE_URL}img/uacam.webp`;
@@ -91,11 +94,15 @@ onMounted(() => {
   markers = new VectorLayer({ source: src, style: f => (f.get('i') === current.value ? [halo, active] : dot) });
   map = new OLMap({
     target: mapEl.value,
-    controls: [new Zoom({ zoomInTipLabel: 'Acercar', zoomOutTipLabel: 'Alejar' })],
+    controls: [
+      new Zoom({ zoomInTipLabel: 'Acercar', zoomOutTipLabel: 'Alejar' }),
+      new Attribution({ collapsible: true, collapsed: true, tipLabel: 'Atribuciones' })
+    ],
     interactions: defaultInteractions({ mouseWheelZoom: false }),   // la rueda sigue desplazando la página
-    layers: [new TileLayer({ source: new XYZ({ url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxZoom: 19, crossOrigin: 'anonymous' }) }), markers],
+    layers: [markers],
     view: new View({ center: fromLonLat([-90.5, 19.2]), zoom: 6.8 })
   });
+  addBase();
   /* Al tocar un punto, el mapa va a ese lugar; si la persona mueve el mapa, el recorrido se detiene */
   map.on('singleclick', e => {
     const f = map.forEachFeatureAtPixel(e.pixel, ft => ft, { layerFilter: l => l === markers });
@@ -107,6 +114,18 @@ onMounted(() => {
   setTimeout(() => { if (map) fly(0); }, 400);
   if (!reduced) play();
 });
+
+/* Fondo: el mismo «Sin límites» del visor (MapTiler) si está configurado; si no, o si falla, OpenStreetMap */
+function addOsm() {
+  const osm = BASEMAPS.osm;
+  map?.getLayers().insertAt(0, new TileLayer({ source: new XYZ({ url: osm.url, maxZoom: osm.maxZoom, attributions: osm.attributions, crossOrigin: 'anonymous' }) }));
+}
+function addBase() {
+  if (!BASEMAPS.limpio) { addOsm(); return; }
+  crearCapaVectorial(BASEMAPS.limpio)
+    .then(layer => map?.getLayers().insertAt(0, layer))
+    .catch(addOsm);
+}
 
 onBeforeUnmount(() => { stop(); map?.setTarget(null); map = null; });
 </script>

@@ -24,7 +24,8 @@ import { startTask, showToast, ui } from './ui.js';
 import { START_BOUNDS, STATE_BOUNDS, formatCoord, scaleDenominator, niceScale, geodesicArea, fmtLen, fmtArea } from '../lib/geo.js';
 import { safePhotoURL, fmtDay } from '../lib/format.js';
 import { CFG } from '../config.js';
-import { adaptarFuentes, urlDelEstilo } from '../lib/basemap-style.js';
+import { urlDelEstilo } from '../lib/basemap-style.js';
+import { crearCapaVectorial } from '../lib/vector-basemap.js';
 
 /* ---------------- mapas base ---------------- */
 export const BASEMAPS = {
@@ -181,20 +182,10 @@ function watchTiles(source) {
   });
 }
 
-/* Capa vectorial del estilo de MapTiler: se pide el style.json, se cambian sus fuentes por la del sitio y se aplica */
+/* Capa vectorial del estilo de MapTiler (lib/vector-basemap.js), vigilada como las teselas raster */
 async function loadVectorBase(def) {
-  const response = await fetch(def.style, { credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin' });
-  if (!response.ok) throw new Error(`MapTiler respondió ${response.status}`);
-  const style = adaptarFuentes(await response.json());
-  /* Se carga solo si hay estilo de MapTiler: así quien no lo usa no descarga ol-mapbox-style */
-  const [{ default: VectorTileLayer }, { applyStyle, applyBackground }] = await Promise.all([
-    import('ol/layer/VectorTile.js'), import('ol-mapbox-style')
-  ]);
-  const layer = new VectorTileLayer({ declutter: true, zIndex: 0, visible: false });
-  await applyStyle(layer, style, { styleUrl: def.style });
-  await applyBackground(layer, style);
+  const layer = await crearCapaVectorial(def, { visible: false });
   const source = layer.getSource();
-  if (source && def.attributions) source.setAttributions(def.attributions);
   if (source) watchTiles(source);
   map.addLayer(layer);
   return layer;
