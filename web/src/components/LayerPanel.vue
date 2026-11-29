@@ -17,8 +17,7 @@ const filterEl = ref(null);
 const sheet = useSheet('left', () => dock.value);
 
 const BASES = [
-  ...(BASEMAPS.limpio ? [['limpio', 'Sin límites', 'thumb-claro'], ['calles', 'Calles', 'thumb-osm']] : []),
-  ['claro', 'Claro', 'thumb-claro'],
+  ...(BASEMAPS.limpio ? [['limpio', 'Sin límites', 'thumb-limpio']] : []),
   ['satellite', 'Satélite', 'thumb-sat'],
   ['topo', 'Topográfico', 'thumb-topo']
 ];

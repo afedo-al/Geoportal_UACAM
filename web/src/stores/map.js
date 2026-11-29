@@ -29,25 +29,22 @@ import { crearCapaBase, crearCapaVectorial } from '../lib/vector-basemap.js';
 
 /* ---------------- mapas base ---------------- */
 export const BASEMAPS = {
-  /* Fondo discreto de CARTO (sin clave). Sus límites administrativos son tenues y no se pueden quitar. */
-  claro: { urls: ['a', 'b', 'c', 'd'].map(s => `https://${s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png`), maxZoom: 19, attributions: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>' },
   satellite: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxZoom: 19, attributions: '© Esri, Maxar, Earthstar Geographics' },
   topo: { urls: ['a', 'b', 'c'].map(s => `https://${s}.tile.opentopomap.org/{z}/{x}/{y}.png`), maxZoom: 17, attributions: '© <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA), datos © OpenStreetMap' }
 };
 
-/* Fondos de MapTiler, solo si se configuró la clave y el estilo propio. Son estilos vectoriales (style.json): el plan
-   gratuito de MapTiler no da teselas PNG de los mapas propios. OpenLayers los dibuja con ol-mapbox-style.
-   - «Sin límites» (limpio): el mapa propio, copia de Streets sin las capas de límites.
-   - «Calles» (calles): el estilo Streets estándar de MapTiler, con límites. Sustituye a las teselas de OpenStreetMap. */
+/* «Sin límites» (limpio): el mapa propio de MapTiler, copia de Streets sin las capas de límites (calles, carreteras y
+   nombres de lugares, sin líneas administrativas). Solo existe si se configuró la clave y el estilo. Es un estilo
+   vectorial (style.json): el plan gratuito de MapTiler no da teselas PNG de los mapas propios. OpenLayers lo dibuja con
+   ol-mapbox-style. */
 const ATRIBUCION_MAPTILER = '© <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">MapTiler</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a>';
 if (CFG.mapStyle.key && CFG.mapStyle.id) {
   BASEMAPS.limpio = { style: urlDelEstilo(CFG.mapStyle.id, CFG.mapStyle.key), attributions: ATRIBUCION_MAPTILER };
-  BASEMAPS.calles = { style: urlDelEstilo('streets-v4', CFG.mapStyle.key), attributions: ATRIBUCION_MAPTILER };
 }
 
 /* Fondo inicial según la arquitectura: el estilo propio de MapTiler (opción A). Si no está configurado o falla, el
-   respaldo es la imagen de satélite de Esri: no pide clave. No se usan teselas de OpenStreetMap, y el fondo de CARTO
-   («Claro») ahora pide clave y sin ella muestra la marca «API KEY REQUIRED». */
+   respaldo es la imagen de satélite de Esri, que no pide clave. Los fondos disponibles son solo tres: Sin límites,
+   Satélite y Topográfico. */
 export const BASE_RESPALDO = 'satellite';
 const BASE_INICIAL = BASEMAPS.limpio ? 'limpio' : BASE_RESPALDO;
 

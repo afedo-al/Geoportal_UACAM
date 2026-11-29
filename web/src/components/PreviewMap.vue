@@ -49,7 +49,7 @@ onMounted(() => {
     controls: defaultControls({ rotate: false, attributionOptions: { collapsible: false, tipLabel: 'Atribuciones' }, zoomOptions: { zoomInTipLabel: 'Acercar', zoomOutTipLabel: 'Alejar' } }),
     view: new View({ center: fromLonLat([-90.5, 19.3]), zoom: 6, maxZoom: 19 })
   });
-  addBaseTo(map, 'calles');
+  addBaseTo(map, 'limpio');
   map.addOverlay(tip);
   map.on('pointermove', onMove);
   draw();

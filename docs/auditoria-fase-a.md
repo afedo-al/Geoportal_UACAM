@@ -10,8 +10,8 @@ Fecha: 24 de noviembre de 2026. Servidor de desarrollo local (Vite) en el navega
 
 **Consecuencia:** hay que cambiar el fondo, no los estilos de las capas. Ya está hecho en la fase 1 (commit `d113d25`):
 
-- «Claro» (CARTO): sin clave. Sus límites son más discretos, pero no desaparecen.
-- «Sin límites» (MapTiler): aparece al compilar con `VITE_MAPTILER_KEY` y `VITE_MAP_STYLE_ID`.
+- «Sin límites» (MapTiler): fondo predeterminado al compilar con `VITE_MAPTILER_KEY` y `VITE_MAP_STYLE_ID`.
+- Los fondos de OpenStreetMap y CARTO («Claro») se retiraron el 28 de noviembre de 2026; quedan Sin límites, Satélite y Topográfico.
 
 Las capas de límites del proyecto (municipios y entidades) siguen como capas opcionales y no se tocan.
 

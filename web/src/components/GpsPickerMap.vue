@@ -87,7 +87,7 @@ onMounted(() => {
     controls: defaultControls({ rotate: false, attributionOptions: { collapsible: false, tipLabel: 'Atribuciones' }, zoomOptions: { zoomInTipLabel: 'Acercar', zoomOutTipLabel: 'Alejar' } }),
     view: new View({ center: fromLonLat([-90.5, 19.3]), zoom: 7, maxZoom: 19 })
   });
-  addBaseTo(map, 'calles');            // calles de MapTiler para ubicar el punto; si falla, satélite
+  addBaseTo(map, 'limpio');            // el fondo «Sin límites» de MapTiler; si falla, satélite
   map.addOverlay(tip);
   const [[s, w], [n, e]] = STATE_BOUNDS;
   map.getView().fit(transformExtent([w, s, e, n], 'EPSG:4326', 'EPSG:3857'), { padding: [24, 24, 24, 24] });

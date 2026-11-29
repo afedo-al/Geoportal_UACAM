@@ -50,7 +50,7 @@ Estado actual: la **interfaz está completa**. El **servicio de publicación** (
 - Lista de estudios del catálogo con acceso a su ficha.
 
 **Mapa** (`#/`)
-- Capas que se encienden y apagan; mapa base de calles, satélite o topográfico.
+- Capas que se encienden y apagan; mapa base «Sin límites» (calles y nombres sin líneas administrativas), satélite o topográfico.
 - Consulta de atributos de cada entidad y herramientas de medición de distancias y áreas.
 - Búsqueda de lugares de Campeche, capas y coordenadas.
 - Coordenadas en WGS 84 y UTM 15N/16N; simbología editable por capa.
