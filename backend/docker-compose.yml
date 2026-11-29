@@ -1,0 +1,39 @@
+# Desarrollo local con PostGIS, sin instalar GDAL ni PostgreSQL en el equipo.
+#   docker compose up -d                              base y servicio en http://127.0.0.1:8000
+#   docker compose run --rm api python manage.py test pruebas contra PostGIS
+# Solo para desarrollo: la contraseña de la base es fija y DEBUG está activo.
+name: deltamap
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: geoportal
+      POSTGRES_PASSWORD: geoportal
+      POSTGRES_DB: geoportal
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgis:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U geoportal"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      GEOPORTAL_DEBUG: "1"
+      GEOPORTAL_DATABASE_URL: postgresql://geoportal:geoportal@db:5432/geoportal
+      GEOPORTAL_DATA_DIR: /app/datos
+    volumes:
+      - .:/app
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgis:

@@ -5,6 +5,8 @@ import math
 import re
 from datetime import date
 
+from django.contrib.gis.geos import Point
+
 from nucleo.http import ErrorApi
 
 LAT = (14.0, 22.0)           # área de trabajo: Campeche y alrededores
@@ -115,7 +117,7 @@ def normalizar(datos, base=None):
 
     return {
         'nombre': campo_texto('name', 'nombre', NOMBRE_POR_DEFECTO),
-        'lat': lat, 'lon': lon, 'altitud': altitud,
+        'ubicacion': Point(lon, lat, srid=4326), 'altitud': altitud,
         'predio': campo_texto('property', 'predio'),
         'autor': campo_texto('author', 'autor'),
         'tipo': campo_texto('type', 'tipo', TIPO_POR_DEFECTO),

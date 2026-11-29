@@ -40,35 +40,33 @@ jobs:
   backend:
     name: Backend checks
     runs-on: ubuntu-latest
+    # Debian trixie trae GDAL 3.10: Django pide 3.9 o superior para bloquear referencias espaciales maliciosas
+    # (gis.W001) y Ubuntu 24.04 trae 3.8. Es la misma base que backend/Dockerfile.
+    container: python:3.12-slim-trixie
     defaults:
       run:
         working-directory: backend
     services:
       postgres:
-        image: postgres:16
+        image: postgis/postgis:16-3.4
         env:
           POSTGRES_USER: geoportal
           POSTGRES_PASSWORD: geoportal
           POSTGRES_DB: geoportal
-        ports:
-          - 5432:5432
         options: >-
           --health-cmd "pg_isready -U geoportal"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      GEOPORTAL_DATABASE_URL: postgresql://geoportal:geoportal@127.0.0.1:5432/geoportal
+      GEOPORTAL_DATABASE_URL: postgresql://geoportal:geoportal@postgres:5432/geoportal
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: backend/requirements-prod.txt
+      - name: Install GDAL and GEOS
+        run: apt-get update && apt-get install -y --no-install-recommends gdal-bin
 
       - name: Install dependencies
         run: pip install -r requirements-prod.txt
@@ -79,7 +77,7 @@ jobs:
           GEOPORTAL_SECRET_KEY: solo-para-ci-0123456789-0123456789-0123456789
           GEOPORTAL_ALLOWED_HOSTS: localhost
 
-      - name: Tests (PostgreSQL)
+      - name: Tests (PostgreSQL + PostGIS)
         run: python manage.py test
 
       - name: Deployment checks

@@ -9,7 +9,7 @@ Geoportal para reunir, revisar, consultar y publicar con control la información
 ![Node >= 20.19](https://img.shields.io/badge/Node-%E2%89%A5%2020.19-339933)
 ![Django 5.2](https://img.shields.io/badge/Django-5.2-0c4b33)
 ![Python >= 3.12](https://img.shields.io/badge/Python-%E2%89%A5%203.12-3776ab)
-![Pruebas](https://img.shields.io/badge/pruebas-41%20web%20%C2%B7%2080%20backend-informational)
+![Pruebas](https://img.shields.io/badge/pruebas-41%20web%20%C2%B7%2085%20backend-informational)
 ![Licencia](https://img.shields.io/badge/licencia-sin%20definir-lightgrey)
 
 > Este repositorio es una implementación de desarrollo. No es el repositorio oficial de la UACAM ni del CEDESU.
@@ -96,7 +96,7 @@ flowchart LR
     API["Sesiones y roles · Puntos de campo"]
     PEND["Cargas, revisión y capas (pendiente)"]
   end
-  DB[("PostgreSQL")]
+  DB[("PostgreSQL + PostGIS")]
   FOTOS[("Carpeta de datos: fotografías")]
   TILES["Teselas: OpenStreetMap, Esri, OpenTopoMap"]
   NAV -->|"HTTPS"| NGINX
@@ -285,7 +285,7 @@ Transiciones de estado que la interfaz permite:
 
 ## Modelo de datos
 
-El servicio guarda en la base de datos las cuentas con su **perfil** (rol `admin` o `investigador` y cargo), la **bitácora** (fecha, evento, cuenta, dirección y detalle) y los **puntos de campo**; las fotografías van a la carpeta de datos. Las fichas de estudio y las cargas todavía solo existen en la interfaz.
+El servicio guarda en la base de datos las cuentas con su **perfil** (rol `admin` o `investigador` y cargo), la **bitácora** (fecha, evento, cuenta, dirección y detalle) y los **puntos de campo**, con la ubicación como geometría PostGIS (punto WGS 84 con índice espacial); las fotografías van a la carpeta de datos. Las fichas de estudio y las cargas todavía solo existen en la interfaz.
 
 **Estudio** (ficha de una capa; `web/src/lib/study-fields.js`)
 
@@ -359,9 +359,9 @@ Servicio de publicación, desde `backend/`:
 .venv/Scripts/python manage.py test
 ```
 
-Son 80 pruebas: sesiones, bloqueo por intentos, roles, CSRF, bitácora, puntos, lotes y fotografías ([detalle](backend/README.md#pruebas)).
+Son 85 pruebas: sesiones, bloqueo por intentos, roles, CSRF, bitácora, puntos, lotes, fotografías y geometría PostGIS ([detalle](backend/README.md#pruebas)).
 
-No hay pruebas automatizadas de las vistas de la interfaz ni de integración con navegador. La integración continua ejecuta `npm run verify` y las pruebas del servicio contra PostgreSQL 16 en cada push y pull request a `main` ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+No hay pruebas automatizadas de las vistas de la interfaz ni de integración con navegador. La integración continua ejecuta `npm run verify` y las pruebas del servicio contra PostgreSQL 16 con PostGIS en cada push y pull request a `main` ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
 ## Estructura del proyecto
 
