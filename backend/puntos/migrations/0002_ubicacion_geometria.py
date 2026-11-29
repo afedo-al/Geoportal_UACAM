@@ -10,30 +10,31 @@ from django.db import migrations, models
 LOTE = 1000
 
 
+def _actualizar_por_lotes(Punto, alias, filas, campos):
+    # Las filas ya están leídas en una lista: no se escribe en la tabla mientras se recorre con un cursor abierto
+    # (en SQLite no hay aislamiento entre consultas de la misma conexión).
+    for inicio in range(0, len(filas), LOTE):
+        Punto.objects.using(alias).bulk_update(filas[inicio:inicio + LOTE], campos)
+
+
 def a_geometria(apps, schema_editor):
     Punto = apps.get_model('puntos', 'Punto')
-    pendientes = []
-    for p in Punto.objects.using(schema_editor.connection.alias).only('id', 'lat', 'lon').iterator(chunk_size=LOTE):
-        p.ubicacion = Point(p.lon, p.lat, srid=4326)
-        pendientes.append(p)
-        if len(pendientes) >= LOTE:
-            Punto.objects.bulk_update(pendientes, ['ubicacion'])
-            pendientes = []
-    if pendientes:
-        Punto.objects.bulk_update(pendientes, ['ubicacion'])
+    alias = schema_editor.connection.alias
+    filas = [
+        Punto(id=id, ubicacion=Point(lon, lat, srid=4326))
+        for id, lat, lon in Punto.objects.using(alias).values_list('id', 'lat', 'lon')
+    ]
+    _actualizar_por_lotes(Punto, alias, filas, ['ubicacion'])
 
 
 def a_numeros(apps, schema_editor):
     Punto = apps.get_model('puntos', 'Punto')
-    pendientes = []
-    for p in Punto.objects.using(schema_editor.connection.alias).only('id', 'ubicacion').iterator(chunk_size=LOTE):
-        p.lon, p.lat = p.ubicacion.x, p.ubicacion.y
-        pendientes.append(p)
-        if len(pendientes) >= LOTE:
-            Punto.objects.bulk_update(pendientes, ['lat', 'lon'])
-            pendientes = []
-    if pendientes:
-        Punto.objects.bulk_update(pendientes, ['lat', 'lon'])
+    alias = schema_editor.connection.alias
+    filas = [
+        Punto(id=id, lat=u.y, lon=u.x)
+        for id, u in Punto.objects.using(alias).values_list('id', 'ubicacion')
+    ]
+    _actualizar_por_lotes(Punto, alias, filas, ['lat', 'lon'])
 
 
 class Migration(migrations.Migration):
