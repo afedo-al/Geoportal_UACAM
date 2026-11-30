@@ -4,7 +4,7 @@ import { reactive, watch } from 'vue';
 import { store, downloadBlob, safePhotoURL } from '../lib/format.js';
 import { setGpsMarkers } from './map.js';
 import { showToast, startTask, confirmAction } from './ui.js';
-import { onSessionStart, onSessionEnd } from './session.js';
+import { session, onSessionStart, onSessionEnd } from './session.js';
 import { api, apiHref, hasApi, ApiError } from '../lib/api.js';
 import {
   LAT,
@@ -13,9 +13,9 @@ import {
   altitudeError,
   inWorkArea
 } from '../lib/coords.js';
-import { ID_OK, normalizeIds } from '../lib/point-ids.js';
+import { ID_OK, normalizeIds, nextPointId } from '../lib/point-ids.js';
 import { pointsToGeoJSON, gpsLayerFileName } from '../lib/gps-layer.js';
-import { resolveCoords, ALIASES, TEMPLATE_HEADERS, TEMPLATE_EXAMPLE } from '../lib/excel-points.js';
+import { resolveCoords, ALIASES, TEMPLATE_HEADERS, TEMPLATE_EXAMPLE, cellTime, cellDate } from '../lib/excel-points.js';
 
 /* remote: los puntos viven en el servidor */
 export const REMOTE = hasApi();
@@ -35,7 +35,7 @@ const emptyForm = () => ({
   altitude: '',
   property: '',
   name: '',
-  date: now().toISOString().slice(0, 10),
+  date: cellDate(now()),
   time: now().toTimeString().slice(0, 5),
   type: 'Muestra de suelo',
   description: '',
@@ -119,8 +119,17 @@ function sanitizePoint(pt) {
       ? String(pt.time).slice(0, 5)
       : '',
 
-    photo: safePhotoURL(pt.photo)
+    photo: safePhotoURL(pt.photo),
+    creadoPor: str(pt.creadoPor, 150)
   };
+}
+
+/* Con servidor, solo quien creó el punto o la administración puede editarlo o borrarlo (el servidor lo exige):
+   la interfaz no ofrece esos botones en puntos ajenos. Sin servidor, todos los puntos son de este navegador. */
+export function canModify(p) {
+  if (!REMOTE) return true;
+  const yo = session.admin;
+  return !!yo && (yo.rol === 'admin' || (!!p?.creadoPor && p.creadoPor === yo.usuario));
 }
 
 /* Topes para que la pantalla y el almacenamiento del navegador sigan respondiendo */
@@ -148,19 +157,28 @@ async function loadRemote() {
 }
 
 /* Puntos que se capturaron antes en este navegador, sin servidor: se suben una vez y se borran de aquí */
+const LOTE_SERVIDOR = 2000;   // puntos por envío que acepta el servidor (PUNTOS_MAX_POR_LOTE)
 async function migrateLocal() {
   const saved = store.get('cedesuGPSPoints', null);
   if (!Array.isArray(saved) || !saved.length) return;
-  const local = normalizeIds(saved.map(sanitizePoint).filter(Boolean)).slice(0, MAX_POINTS);
+  let local = normalizeIds(saved.map(sanitizePoint).filter(Boolean)).slice(0, MAX_POINTS);
   if (!local.length) { store.set('cedesuGPSPoints', null); return; }
+  let subidos = 0;
   try {
-    const { puntos } = await api('/puntos/lote', { method: 'POST', json: { puntos: local } });
-    gps.points.push(...puntos.map(fromServer).filter(Boolean));
-    gps.counter = gps.points.length;
-    setGpsMarkers(gps.points);
-    store.set('cedesuGPSPoints', null);
-    showToast('success', 'Puntos locales subidos al servidor', `${puntos.length} ${puntos.length === 1 ? 'punto capturado' : 'puntos capturados'} antes en este navegador ya están en el servidor.`);
-  } catch (err) { showToast('warn', 'Puntos locales sin subir', `Siguen en este navegador: ${apiMessage(err)}`); }
+    while (local.length) {
+      const lote = local.slice(0, LOTE_SERVIDOR);
+      const { puntos } = await api('/puntos/lote', { method: 'POST', json: { puntos: lote.map(({ creadoPor, ...p }) => p) } });
+      gps.points.push(...puntos.map(fromServer).filter(Boolean));
+      subidos += puntos.length;
+      local = local.slice(lote.length);
+      store.set('cedesuGPSPoints', local.length ? local : null);   // lo ya subido no se vuelve a enviar
+    }
+  } catch (err) {
+    showToast('warn', 'Puntos locales sin subir', `${local.length.toLocaleString('es-MX')} siguen en este navegador: ${apiMessage(err)}`);
+  }
+  gps.counter = gps.points.length;
+  setGpsMarkers(gps.points);
+  if (subidos) showToast('success', 'Puntos locales subidos al servidor', `${subidos.toLocaleString('es-MX')} ${subidos === 1 ? 'punto capturado' : 'puntos capturados'} antes en este navegador ya están en el servidor.`);
 }
 
 /* ---------------- Excel importados ----------------
@@ -251,9 +269,20 @@ export async function deleteImport(importId) {
   const done = startTask('Eliminando Excel importado');
   try {
     if (REMOTE) {
+      const borrados = [];
       for (const p of pts) {
-        try { await api(`/puntos/${encodeURIComponent(p.id)}`, { method: 'DELETE' }); }
-        catch (err) { showToast('error', 'No se eliminó todo', apiMessage(err)); return false; }
+        try { await api(`/puntos/${encodeURIComponent(p.id)}`, { method: 'DELETE' }); borrados.push(p.id); }
+        catch (err) {
+          /* Los que sí se borraron dejan de mostrarse; el Excel queda con los que faltan para reintentar */
+          const fuera = new Set(borrados);
+          gps.points = gps.points.filter(x => !fuera.has(x.id));
+          imp.pointIds = imp.pointIds.filter(x => !fuera.has(x));
+          saveImports();
+          gps.counter = gps.points.length;
+          setGpsMarkers(gps.points);
+          showToast('error', 'No se eliminó todo', `Se borraron ${borrados.length} de ${pts.length} puntos. ${apiMessage(err)}`);
+          return false;
+        }
       }
     }
     const gone = new Set(pts.map(p => p.id));
@@ -278,7 +307,7 @@ export async function deleteImport(importId) {
 
 function registerImport(name, pointIds) {
   /* Importar de nuevo un Excel con el mismo nombre crea otro conjunto; la capa de Carga se reemplaza como siempre */
-  gps.imports.unshift({ id: `imp-${Date.now().toString(36)}-${gps.imports.length}`, name: String(name).slice(0, 120), date: new Date().toISOString().slice(0, 10), pointIds });
+  gps.imports.unshift({ id: `imp-${Date.now().toString(36)}-${gps.imports.length}`, name: String(name).slice(0, 120), date: cellDate(new Date()), pointIds });
   if (gps.imports.length > 200) gps.imports.length = 200;
   saveImports();
 }
@@ -494,8 +523,8 @@ export async function addPoint() {
     type: f.type || 'Punto de referencia',
     description: f.description.trim(),
 
-    date: f.date || now().toISOString().slice(0, 10),
-    time: f.time || now().toTimeString().slice(0, 5),
+    date: gps.editing ? f.date : f.date || cellDate(now()),
+    time: gps.editing ? f.time : f.time || now().toTimeString().slice(0, 5),
 
     photo
   };
@@ -514,7 +543,8 @@ export async function addPoint() {
     return true;
   }
   gps.counter++;
-  const point = { id: `P-${String(gps.counter).padStart(3, '0')}`, name: f.name.trim() || `Punto ${gps.counter}`, ...fields };
+  const id = nextPointId(gps.points.map(p => p.id));
+  const point = { id, name: f.name.trim() || `Punto ${Number(id.slice(2))}`, ...fields };
   gps.points.push(point);
   if (!persist()) { gps.points.pop(); gps.counter--; return false; }
   showToast('success', 'Punto guardado', `${point.name} · solo en este navegador.`);
@@ -711,13 +741,9 @@ export async function importExcel(file, coordZone = '') {
           ]) || ''
         ),
 
-        date: rawDate instanceof Date
-          ? rawDate.toISOString().slice(0, 10)
-          : String(rawDate || now().toISOString().slice(0, 10)),
+        date: cellDate(rawDate) || cellDate(now()),
 
-        time: String(
-          rowValue(row, ['hora', 'time']) || ''
-        ),
+        time: cellTime(rowValue(row, ['hora', 'time'])),
 
         photo: String(
           rowValue(row, ['fotografia', 'foto', 'imagen', 'photo']) || ''

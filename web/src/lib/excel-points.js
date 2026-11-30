@@ -54,3 +54,24 @@ export function resolveCoords(rows, zone = null) {
 /* Plantilla descargable */
 export const TEMPLATE_HEADERS = ['Name', 'X', 'Y', 'Autor'];
 export const TEMPLATE_EXAMPLE = ['Sitio 1', -90.52283, 19.8453, 'Nombre de quien levantó el punto'];
+
+const dos = n => String(n).padStart(2, '0');
+
+/* Hora de una celda: «HH:MM». Una celda con formato de hora llega como fecha (30/12/1899 10:30) o como fracción
+   del día (0.4375); un texto «10:30» o «10:30:15» se respeta. Si no se reconoce, '' (sin hora). */
+export function cellTime(v) {
+  if (v instanceof Date && !Number.isNaN(v.getTime())) return `${dos(v.getHours())}:${dos(v.getMinutes())}`;
+  if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+    const minutos = Math.round((v % 1) * 24 * 60) % (24 * 60);
+    return `${dos(Math.floor(minutos / 60))}:${dos(minutos % 60)}`;
+  }
+  const m = /^\s*(\d{1,2}):(\d{2})/.exec(String(v ?? ''));
+  return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? `${dos(Number(m[1]))}:${m[2]}` : '';
+}
+
+/* Fecha de una celda: «AAAA-MM-DD» con el día del calendario local (toISOString podría correr el día) */
+export function cellDate(v) {
+  if (v instanceof Date && !Number.isNaN(v.getTime())) return `${v.getFullYear()}-${dos(v.getMonth() + 1)}-${dos(v.getDate())}`;
+  const t = String(v ?? '').trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : '';
+}

@@ -6,7 +6,7 @@ import GpsPickerMap from '../components/GpsPickerMap.vue';
 import GpsImports from '../components/GpsImports.vue';
 import {
   gps, pointsOfImport, addPoint, exportCSV, importExcel, downloadTemplate, saveAsLayer, selectPhoto, removePhoto, setManualCoordinates, useDeviceLocation,
-  editPoint, cancelEdit, deletePoint, validateCoords, LAT, LON, REMOTE
+  editPoint, cancelEdit, deletePoint, validateCoords, canModify, LAT, LON, REMOTE
 } from '../stores/gps.js';
 import { focusGpsPoint, showAllGps } from '../stores/map.js';
 import { showToast } from '../stores/ui.js';
@@ -396,8 +396,10 @@ function showAll() {
                 </button>
                 <span class="gps-actions">
                   <button type="button" class="icon-btn" :aria-label="`Ver ${p.name} en el mapa principal`" data-tip="Ver en el mapa" @click="focusPoint(p)"><Icon name="map" /></button>
+                  <template v-if="canModify(p)">
                   <button type="button" class="icon-btn" :aria-label="`Editar ${p.name}`" data-tip="Editar" @click="startEdit(p.id)"><Icon name="pencil" /></button>
                   <button type="button" class="icon-btn danger" :aria-label="`Eliminar ${p.name}`" data-tip="Eliminar" @click="deletePoint(p.id)"><Icon name="trash-2" /></button>
+                  </template>
                 </span>
               </li>
             </ul>

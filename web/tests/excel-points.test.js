@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveCoords } from '../src/lib/excel-points.js';
+import { resolveCoords, cellTime, cellDate } from '../src/lib/excel-points.js';
 import { toUTM } from '../src/lib/geo.js';
 
 test('X e Y en grados se toman como longitud y latitud', () => {
@@ -30,4 +30,20 @@ test('metros ambiguos piden zona y la zona elegida desempata', () => {
 test('una fila fuera de Campeche queda sin coordenadas', () => {
   const r = resolveCoords([{ X: -90.5, Y: 19.8 }, { X: -100, Y: 40 }]);
   assert.ok(r.coords[0]); assert.equal(r.coords[1], null);
+});
+
+test('la hora se lee de fechas de Excel, fracciones del día y textos', () => {
+  assert.equal(cellTime(new Date(1899, 11, 30, 10, 30)), '10:30');
+  assert.equal(cellTime(0.4375), '10:30');
+  assert.equal(cellTime(45000.75), '18:00');
+  assert.equal(cellTime('9:05:12'), '09:05');
+  assert.equal(cellTime('25:00'), '');
+  assert.equal(cellTime(''), '');
+  assert.equal(cellTime(undefined), '');
+});
+
+test('la fecha se lee con el día del calendario local', () => {
+  assert.equal(cellDate(new Date(2026, 10, 29, 23, 50)), '2026-11-29');
+  assert.equal(cellDate('2026-01-05'), '2026-01-05');
+  assert.equal(cellDate('ayer'), '');
 });

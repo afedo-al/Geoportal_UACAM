@@ -2,7 +2,7 @@
 /* Excel importados en Captura GPS: cada uno se puede abrir como tabla, editar fila por fila y eliminar completo. */
 import { ref, reactive, computed, watch } from 'vue';
 import Icon from './Icon.vue';
-import { gps, pointsOfImport, updateImportedPoint, deleteImportedPoint, deleteImport } from '../stores/gps.js';
+import { gps, pointsOfImport, updateImportedPoint, deleteImportedPoint, deleteImport, canModify } from '../stores/gps.js';
 import { fmtDay } from '../lib/format.js';
 
 const props = defineProps({ only: { type: String, default: '' } });   // con `only`, muestra solo ese Excel, ya abierto
@@ -77,18 +77,18 @@ async function removeAll(i) { if (await deleteImport(i.id) && openId.value === i
             </thead>
             <tbody>
               <tr v-for="p in rows" :key="p.id" :data-dirty="String(dirty(p))">
-                <td><input v-model="draftOf(p).name" class="input" maxlength="120" :aria-label="`Nombre de ${p.name}`" @keydown.enter.prevent="dirty(p) && save(p)"></td>
-                <td><input v-model="draftOf(p).lon" class="input mono" inputmode="decimal" :aria-label="`Longitud de ${p.name}`" @keydown.enter.prevent="dirty(p) && save(p)"></td>
-                <td><input v-model="draftOf(p).lat" class="input mono" inputmode="decimal" :aria-label="`Latitud de ${p.name}`" @keydown.enter.prevent="dirty(p) && save(p)"></td>
-                <td><input v-model="draftOf(p).altitude" class="input mono" inputmode="decimal" :aria-label="`Altitud de ${p.name}`" @keydown.enter.prevent="dirty(p) && save(p)"></td>
-                <td><input v-model="draftOf(p).property" class="input" maxlength="120" :aria-label="`Predio de ${p.name}`" @keydown.enter.prevent="dirty(p) && save(p)"></td>
-                <td><input v-model="draftOf(p).author" class="input" maxlength="120" :aria-label="`Autor de ${p.name}`" @keydown.enter.prevent="dirty(p) && save(p)"></td>
+                <td><input v-model="draftOf(p).name" class="input" maxlength="120" :readonly="!canModify(p)" :aria-label="`Nombre de ${p.name}`" @keydown.enter.prevent="dirty(p) && save(p)"></td>
+                <td><input v-model="draftOf(p).lon" class="input mono" inputmode="decimal" :readonly="!canModify(p)" :aria-label="`Longitud de ${p.name}`" @keydown.enter.prevent="dirty(p) && save(p)"></td>
+                <td><input v-model="draftOf(p).lat" class="input mono" inputmode="decimal" :readonly="!canModify(p)" :aria-label="`Latitud de ${p.name}`" @keydown.enter.prevent="dirty(p) && save(p)"></td>
+                <td><input v-model="draftOf(p).altitude" class="input mono" inputmode="decimal" :readonly="!canModify(p)" :aria-label="`Altitud de ${p.name}`" @keydown.enter.prevent="dirty(p) && save(p)"></td>
+                <td><input v-model="draftOf(p).property" class="input" maxlength="120" :readonly="!canModify(p)" :aria-label="`Predio de ${p.name}`" @keydown.enter.prevent="dirty(p) && save(p)"></td>
+                <td><input v-model="draftOf(p).author" class="input" maxlength="120" :readonly="!canModify(p)" :aria-label="`Autor de ${p.name}`" @keydown.enter.prevent="dirty(p) && save(p)"></td>
                 <td class="imp-cell-actions">
                   <template v-if="dirty(p)">
                     <button type="button" class="icon-btn" :disabled="saving === p.id" :aria-label="`Guardar los cambios de ${p.name}`" data-tip="Guardar" @click="save(p)"><Icon name="check" /></button>
                     <button type="button" class="icon-btn" :aria-label="`Descartar los cambios de ${p.name}`" data-tip="Descartar" @click="reset(p)"><Icon name="rotate-ccw" /></button>
                   </template>
-                  <button v-else type="button" class="icon-btn danger" :aria-label="`Eliminar la fila ${p.name}`" data-tip="Eliminar fila" @click="removeRow(p)"><Icon name="trash-2" /></button>
+                  <button v-else-if="canModify(p)" type="button" class="icon-btn danger" :aria-label="`Eliminar la fila ${p.name}`" data-tip="Eliminar fila" @click="removeRow(p)"><Icon name="trash-2" /></button>
                 </td>
               </tr>
             </tbody>
