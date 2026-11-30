@@ -101,6 +101,12 @@ export const DATASETS = [
   },
   {
     id: 'qgisClimas', name: 'Climas de México (Köppen-García)', url: `${DATA}climas_conabio_1m.geojson`, visible: false, zIndex: 402, label: 'CLIMA_TIPO',
+    /* Niveles de detalle: 1 182 polígonos y 72 000 vértices pesan al ver todo el país. Alejado se dibujan versiones
+       simplificadas a 0.025° (~2.6 km) y 0.01° (~1 km), menos que un píxel a esas resoluciones (m/px de Web Mercator). */
+    lod: [
+      { url: `${DATA}climas_conabio_1m_z5.geojson`, minResolution: 3000 },
+      { url: `${DATA}climas_conabio_1m_z6.geojson`, minResolution: 1200 }
+    ],
     sym: { t: 'ramp', ramp: CLIMA_GROUPS.map(g => g[1]) },
     style: p => ({ color: '#ffffff', weight: 0.4, opacity: 0.8, fillColor: climaGroup(p.CLIMA_TIPO)[1], fillOpacity: 0.62 }),
     tip: p => `${p.CLIMA_TIPO} · ${climaGroup(p.CLIMA_TIPO)[0]}`,
@@ -116,7 +122,7 @@ export const DATASETS = [
       pub: '2001-05-11', act: '2001-05-11', res: 'Escala 1:1 000 000 · simplificado a ~600 m para la web', crs: 'EPSG:4326 (WGS 84)',
       bbox: [14.54, 32.72, -118.4, -86.71], formato: 'Shapefile → GeoJSON', tam: '17.9 MB (SHP original)', lic: 'CC BY-NC 2.5 MX (citar a CONABIO)',
       escala: '1:1 000 000', resp: 'CONABIO', fuente: 'García, E. (1998). Climas, escala 1:1 000 000. CONABIO.',
-      linaje: 'clima1mgw.shp simplificado (Douglas-Peucker 0.006°): 1 114 341 → 72 235 vértices, 1 182 polígonos. Textos del DBF recodificados.'
+      linaje: 'clima1mgw.shp simplificado (Douglas-Peucker 0.006°): 1 114 341 → 72 235 vértices, 1 182 polígonos. Textos del DBF recodificados. Para escalas pequeñas se dibujan dos versiones más simplificadas (0.025° y 0.01°).'
     })
   },
   {

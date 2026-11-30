@@ -153,6 +153,47 @@ export function symbologyModel(e, config) {
   return model;
 }
 
+/* Niveles de detalle: una capa pesada puede declarar versiones más simplificadas de su geometría (`lod` en
+   lib/datasets.js) para dibujarla con muchos menos vértices cuando el mapa está alejado. Cada nivel se usa solo si un
+   píxel ya es más grande que lo que se simplificó, así que no se nota; la entidad, sus atributos y la consulta por clic
+   no cambian. Si un nivel no carga, se dibuja la geometría completa. */
+const lodGeoms = new WeakMap();    // entidad → [geometría de cada nivel]
+const lodStyles = new WeakMap();   // estilo → [el mismo estilo dibujando la geometría de cada nivel]
+function lodStyle(s, i) {
+  let v = lodStyles.get(s);
+  if (!v) { v = []; lodStyles.set(s, v); }
+  if (!v[i]) { v[i] = s.clone(); v[i].setGeometry(f => lodGeoms.get(f)?.[i] || f.getGeometry()); }
+  return v[i];
+}
+function lodLevel(e, f, res) {
+  const niveles = e.def?.lod;
+  if (!niveles || !lodGeoms.has(f)) return -1;
+  return niveles.findIndex(n => res > n.minResolution);
+}
+const styleFnOf = e => (f, res) => {
+  const s = layerStyle(e, f.getProperties());
+  if (!s) return s;
+  const i = lodLevel(e, f, res);
+  return i >= 0 && lodGeoms.get(f)[i] ? lodStyle(s, i) : s;
+};
+async function loadLod(e, feats) {
+  const fmt = new GeoJSON();
+  const opts = { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' };
+  const niveles = await Promise.all(e.def.lod.map(n => fetch(n.url).then(r => (r.ok ? r.json() : null)).catch(() => null)));
+  niveles.forEach((gj, i) => {
+    if (gj?.features?.length !== feats.length) return;   // otro archivo u otro orden: ese nivel no se usa
+    gj.features.forEach((x, k) => {
+      try {
+        const g = fmt.readGeometry(x.geometry, opts);
+        const lista = lodGeoms.get(feats[k]) || [];
+        lista[i] = g;
+        lodGeoms.set(feats[k], lista);
+      } catch { /* geometría ilegible: esa entidad usa la completa */ }
+    });
+  });
+  e.olLayer.changed();
+}
+
 function layerStyle(e, props) {
   const base = e.def?.style ? e.def.style(props) : { ...defaultStyle };
   const custom = e.styleConfig;
@@ -204,7 +245,7 @@ export function registerDatasets() {
       styleConfig: savedStyle(def.id) ? cleanStyle(savedStyle(def.id)) : null, olLayer: markRaw(createVectorLayer({ id: def.id, zIndex: def.zIndex, visible: def.visible, style: () => null }))
     });
     const e = layers.entries[layers.entries.length - 1];
-    e.olLayer.setStyle(f => layerStyle(e, f.getProperties()));
+    e.olLayer.setStyle(styleFnOf(e));
   });
   /* Cambios que un administrador hizo antes en este navegador */
   const edits = store.get(EDITS_KEY, {});
@@ -251,7 +292,7 @@ function publishedEntry(c) {
     sym: def.sym, def: markRaw(def), metaRecord: { ...def.meta }, geojson: null, count: c.entidades || 0, edited: false, hidden: false,
     styleConfig: c.simbologia || savedStyle(def.id) ? cleanStyle(c.simbologia || savedStyle(def.id)) : null, olLayer: markRaw(createVectorLayer({ id: def.id, zIndex: def.zIndex, visible: false, style: () => null }))
   };
-  e.olLayer.setStyle(f => layerStyle(e, f.getProperties()));
+  e.olLayer.setStyle(styleFnOf(e));
   return e;
 }
 
@@ -413,9 +454,10 @@ export function loadDataset(id) {
         gj = await r.json();
       }
       fillSource(id, e.olLayer, gj);
+      if (e.def.lod?.length) loadLod(e, featuresOf.get(id));
       e.geojson = markRaw(gj);
       e.count = gj.features.length;
-      e.olLayer.setStyle(f => layerStyle(e, f.getProperties()));
+      e.olLayer.setStyle(styleFnOf(e));
       if (e.styleConfig) e.sym = legendSym(e, e.styleConfig);   // la leyenda refleja la simbología guardada
       const fields = Object.entries(gj.features[0]?.properties || {});
       e.metaRecord.attrs = fields.map(([k, v]) => [k, typeof v === 'number' ? (Number.isInteger(v) ? 'Entero' : 'Decimal') : 'Texto', 'Campo del archivo original']);
@@ -502,7 +544,7 @@ export async function resetLayerStyle(id) {
   }
   const all = store.get(STYLE_KEY, {});
   if (all && typeof all === 'object' && id in all) { delete all[id]; store.set(STYLE_KEY, all); }
-  e.olLayer.setStyle(f => layerStyle(e, f.getProperties()));
+  e.olLayer.setStyle(styleFnOf(e));
   if (e.remote && hasApi()) {
     try { await api(`/capas/${encodeURIComponent(id.slice(4))}/estilo`, { method: 'PUT', json: { simbologia: null } }); } catch { /* la fase E lo atenderá */ }
   }
@@ -517,7 +559,7 @@ export async function saveLayerStyle(id, values) {
   e.styleConfig = config;
   e.sym = legendSym(e, config);
   persistStyle(id, config);
-  e.olLayer.setStyle(f => layerStyle(e, f.getProperties()));
+  e.olLayer.setStyle(styleFnOf(e));
   if (e.remote && hasApi()) {
     try {
       await api(`/capas/${encodeURIComponent(id.slice(4))}/estilo`, { method: 'PUT', json: { simbologia: config } });
@@ -608,7 +650,7 @@ export function addSessionLayer(name, geojson, metaRecord, studyId = null) {
     sym: { t, c: color, f: `${color}38` }, metaRecord, studyId, geojson: markRaw(geojson), count: geojson.features.length, styleConfig, originalStyle: styleConfig, olLayer: markRaw(layer)
   });
   const e = layers.entries[layers.entries.length - 1];
-  layer.setStyle(f => layerStyle(e, f.getProperties()));
+  layer.setStyle(styleFnOf(e));
   const k = layers.collapsed.indexOf('sesion');
   if (k >= 0) layers.collapsed.splice(k, 1);
   restackSession();
