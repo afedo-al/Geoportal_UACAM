@@ -81,7 +81,7 @@ export const DATASETS = [
       pub: '', act: '', res: 'Simplificado a ~40 m para la web', crs: 'Original EPSG:32616 (WGS 84 / UTM 16N) · se muestra en WGS 84',
       bbox: [17.81, 21.61, -89.42, -86.71], formato: 'Shapefile → GeoJSON', tam: '951 KB (SHP original)', lic: 'Por documentar',
       resp: 'Por documentar', fuente: 'Por documentar (cartografía regional)',
-      linaje: '11_municipios_2015_v1.shp reproyectado de UTM 16N a WGS 84 y simplificado (Douglas-Peucker 0.0004°): 59 269 → 13 423 vértices.'
+      linaje: '11_municipios_2015_v1.shp reproyectado de UTM 16N a WGS 84 y simplificado (Douglas-Peucker 0.0004°): 59 269 → 13 481 vértices. 3 polígonos corregidos para que sean válidos (sin autointersecciones).'
     })
   },
   {
@@ -96,7 +96,7 @@ export const DATASETS = [
       pub: '', act: '', res: 'Simplificado a ~400 m para la web', crs: 'EPSG:4326 (WGS 84)',
       bbox: [14.53, 32.72, -118.37, -86.71], formato: 'Shapefile → GeoJSON', tam: '10.7 MB (SHP original)', lic: 'Por documentar',
       resp: 'Por documentar', fuente: 'Por documentar (cartografía nacional)',
-      linaje: 'mexico.shp simplificado (Douglas-Peucker 0.004°): 686 147 → 31 428 vértices. Las islas pequeñas se conservan sin simplificar.'
+      linaje: 'mexico.shp simplificado (Douglas-Peucker 0.004°): 686 147 → 31 524 vértices. Las islas pequeñas se conservan sin simplificar. 13 polígonos corregidos para que sean válidos.'
     })
   },
   {
@@ -137,7 +137,7 @@ export const DATASETS = [
       bbox: [11.97, 32.48, -118.63, -85.4], formato: 'Shapefile → GeoJSON', tam: '7.1 MB (SHP original)',
       lic: 'Uso libre citando la fuente (CONANP)', resp: 'SEMARNAT · CONANP',
       fuente: 'CONANP (2020). Áreas Naturales Protegidas Federales de la República Mexicana, agosto 2020.',
-      linaje: '182ANP_Geo_ITRF08_Agosto_2020.shp sin reproyectar (ITRF 2008 ≈ WGS 84) y simplificado (Douglas-Peucker 0.001°): 445 727 → 28 210 vértices.'
+      linaje: '182ANP_Geo_ITRF08_Agosto_2020.shp sin reproyectar (ITRF 2008 ≈ WGS 84) y simplificado (Douglas-Peucker 0.001°): 445 727 → 28 206 vértices. 1 polígono corregido para que sea válido.'
     })
   },
   {
@@ -156,7 +156,7 @@ export const DATASETS = [
       pub: '', act: '', res: 'Simplificado a ~40 m para la web', crs: 'Original WGS 84 / UTM 16N (EPSG:32616) · se muestra en WGS 84',
       bbox: [17.82, 21.61, -89.42, -86.74], formato: 'Shapefile → GeoJSON', tam: '1.7 MB (SHP original)', lic: 'Por documentar',
       resp: 'Por documentar', fuente: 'Por documentar (subcuencas hidrológicas RH32 y RH33)',
-      linaje: 'CuencasdeQRoo.shp reproyectado de UTM 16N a WGS 84 y simplificado (Douglas-Peucker 0.0004°): 106 230 → 17 535 vértices. Se quitaron los campos internos layer y path.'
+      linaje: 'CuencasdeQRoo.shp reproyectado de UTM 16N a WGS 84 y simplificado (Douglas-Peucker 0.0004°): 106 230 → 17 517 vértices. 2 polígonos corregidos para que sean válidos. Se quitaron los campos internos layer y path.'
     })
   }
 ];
