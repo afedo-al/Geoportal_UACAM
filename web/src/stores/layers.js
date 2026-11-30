@@ -33,13 +33,13 @@ const STYLE_KEY = 'cedesuLayerStyles';
    Cada capa de referencia declara su simbología original (`symbology` en lib/datasets.js) en este mismo formato. */
 const STYLE_FIELDS = ['color', 'fillColor', 'weight', 'opacity', 'fillOpacity', 'pointRadius', 'mode', 'field', 'classes',
   'classification', 'ramp', 'invert', 'precision', 'palette', 'hiddenClasses', 'hiddenCategories',
-  'breaks', 'labels', 'colors', 'rules', 'elseLabel', 'elseColor'];
+  'breaks', 'breaksField', 'labels', 'colors', 'rules', 'elseLabel', 'elseColor'];
 const MODES = ['single', 'categorized', 'graduated', 'rules'];
 const defaultStyle = {
   color: '#214c7e', fillColor: '#214c7e', weight: 1.5, opacity: 0.95, fillOpacity: 0.22, pointRadius: 5,
   mode: 'single', field: '', classes: 5, classification: 'equal', ramp: DEFAULT_RAMP, invert: false, precision: 0,
   palette: DEFAULT_PALETTE, hiddenClasses: [], hiddenCategories: [],
-  breaks: null, labels: null, colors: null, rules: null, elseLabel: 'Resto', elseColor: '#9aa3ad'
+  breaks: null, breaksField: null, labels: null, colors: null, rules: null, elseLabel: 'Resto', elseColor: '#9aa3ad'
 };
 /* Cortes manuales: de 3 a 10 límites crecientes; los extremos pueden ser null (abiertos) */
 const cleanBreaks = b => {
@@ -61,7 +61,8 @@ const cleanRules = r => {
   }));
   return out.every(x => x.label && x.pattern && compileRule(x.pattern)) ? out : null;
 };
-const savedStyles = store.get(STYLE_KEY, {});
+/* Estilo guardado de una capa, leído en el momento (otra pestaña o una sesión anterior pudo cambiarlo) */
+const savedStyle = id => { const all = store.get(STYLE_KEY, {}); return all && typeof all === 'object' ? all[id] : null; };
 const clamp = (x, a, b, d) => { const n = Number(x); return Number.isFinite(n) ? Math.max(a, Math.min(b, n)) : d; };
 const isHex = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
 const cleanStyle = value => {
@@ -74,11 +75,14 @@ const cleanStyle = value => {
   const breaks = cleanBreaks(s.breaks);
   const rules = cleanRules(s.rules);
   if (mode === 'rules' && !rules) mode = 'single';
-  const manual = s.classification === MANUAL && !!breaks;
+  /* Los cortes manuales valen solo para el campo con el que se definieron (DEN en municipios): con otro campo
+     se calcularían clases sin sentido, así que se vuelve a un método automático */
+  const breaksField = breaks ? (typeof s.breaksField === 'string' && s.breaksField ? s.breaksField : String(s.field || '')) : null;
+  const manual = s.classification === MANUAL && !!breaks && breaksField === s.field;
   return {
     ...s,
     mode: MODES.includes(mode) ? mode : 'single',
-    breaks, rules,
+    breaks, breaksField, rules,
     labels: cleanTexts(s.labels, 9),
     colors: cleanColors(s.colors, 9),
     elseLabel: String(s.elseLabel || 'Resto').slice(0, 60),
@@ -197,7 +201,7 @@ export function registerDatasets() {
     layers.entries.push({
       id: def.id, kind: 'dataset', group: 'pruebas', name: def.name, visible: def.visible, loading: false, error: null,
       sym: def.sym, def: markRaw(def), metaRecord: { ...def.meta }, geojson: null, count: 0, edited: false, hidden: false,
-      styleConfig: savedStyles?.[def.id] ? cleanStyle(savedStyles[def.id]) : null, olLayer: markRaw(createVectorLayer({ id: def.id, zIndex: def.zIndex, visible: def.visible, style: () => null }))
+      styleConfig: savedStyle(def.id) ? cleanStyle(savedStyle(def.id)) : null, olLayer: markRaw(createVectorLayer({ id: def.id, zIndex: def.zIndex, visible: def.visible, style: () => null }))
     });
     const e = layers.entries[layers.entries.length - 1];
     e.olLayer.setStyle(f => layerStyle(e, f.getProperties()));
@@ -238,13 +242,14 @@ function publishedEntry(c) {
     id: `pub:${c.id}`, remote: true, name: c.nombre, url: apiHref(`capas/${c.id}.geojson`), visible: false, zIndex: 420 + pubSeq,
     sym: { t: 'poly', c: color, f: `${color}33` }, label: null,
     style: () => ({ color, weight: 1.4, opacity: 0.95, fillColor: color, fillOpacity: 0.22 }),
+    symbology: { mode: 'single', color, fillColor: color, weight: 1.4, opacity: 0.95, fillOpacity: 0.22 },
     tip: p => { const k = Object.keys(p).find(x => x !== 'geometry' && /nom|name|municipio|clave|tipo|id/i.test(x)) || Object.keys(p).find(x => x !== 'geometry'); return k ? `${k}: ${p[k]}` : c.nombre; },
     meta: publishedMeta(c)
   };
   const e = {
     id: def.id, kind: 'dataset', remote: true, group: 'publicadas', name: def.name, visible: false, loading: false, error: null,
     sym: def.sym, def: markRaw(def), metaRecord: { ...def.meta }, geojson: null, count: c.entidades || 0, edited: false, hidden: false,
-    styleConfig: c.simbologia || savedStyles?.[def.id] ? cleanStyle(c.simbologia || savedStyles[def.id]) : null, olLayer: markRaw(createVectorLayer({ id: def.id, zIndex: def.zIndex, visible: false, style: () => null }))
+    styleConfig: c.simbologia || savedStyle(def.id) ? cleanStyle(c.simbologia || savedStyle(def.id)) : null, olLayer: markRaw(createVectorLayer({ id: def.id, zIndex: def.zIndex, visible: false, style: () => null }))
   };
   e.olLayer.setStyle(f => layerStyle(e, f.getProperties()));
   return e;
@@ -465,13 +470,23 @@ export function selectLayer(id) {
   layers.feature = null;
 }
 
+/* Tipo de símbolo según la geometría de la capa: polígono, línea o punto */
+function geometryKind(e) {
+  if (e.def?.sym?.t && e.def.sym.t !== 'ramp') return e.def.sym.t;
+  const tipos = new Set((e.geojson?.features || []).slice(0, 200).map(f => f.geometry?.type || ''));
+  if ([...tipos].some(t => /Polygon/.test(t))) return 'poly';
+  if ([...tipos].some(t => /Line/.test(t))) return 'line';
+  if ([...tipos].some(t => /Point/.test(t))) return 'point';
+  return 'poly';
+}
+
 /* Símbolo de la capa en el panel de capas: la rampa o las categorías, o el color del símbolo único */
 function legendSym(e, config) {
   const model = symbologyModel(e, config);
   if (model.mode === 'graduated' && model.colors.length) return { t: 'ramp', ramp: model.colors };
   if (model.mode === 'categorized' && model.categories.length) return { t: 'ramp', ramp: model.categories.slice(0, 8).map(c => c.color) };
   if (model.mode === 'rules') return { t: 'ramp', ramp: model.rules.filter(r => r.count).map(r => r.color) };
-  return { ...(e.sym?.t === 'ramp' ? { t: e.def?.sym?.t || 'poly' } : e.sym || {}), c: config.color, f: `${config.fillColor}55` };
+  return { t: geometryKind(e), c: config.color, f: `${config.fillColor}${Math.round(Math.min(1, config.fillOpacity + 0.1) * 255).toString(16).padStart(2, '0')}` };
 }
 
 /* Vuelve a la simbología original: las capas de referencia se dibujan otra vez con su estilo de origen */

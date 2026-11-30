@@ -4,6 +4,7 @@ Quién ve qué: la administración ve todas las cargas; quien investiga, solo la
 (aprobar, publicar, archivar) y `/capas` llegan en la fase E.
 """
 import json
+import logging
 import re
 
 from django.contrib.gis.db.models import GeometryField
@@ -23,7 +24,24 @@ from .models import ESTADOS, PUBLICADA, ArchivoCarga, Carga, Entidad, EventoCarg
 from .serializers import NuevaCarga, detalle, respuesta_alta, resumen
 from .tasks import procesar
 
+registro = logging.getLogger('geoportal.cargas')
 _ID = re.compile(r'^C-[0-9a-f]{12}$')
+AVISO_COLA = ['warn', 'Revisión automática en espera',
+              'El servicio de tareas no respondió. La carga está guardada y se revisará cuando vuelva a estar disponible.']
+
+
+def encolar(carga_id):
+    """Pide la revisión automática. Si la cola (Redis) no responde, la carga ya está guardada: se deja en «recibida»
+    con un aviso, sin borrar sus archivos, y `manage.py reencolar_cargas` la vuelve a pedir."""
+    try:
+        procesar.delay(carga_id)
+        return True
+    except Exception:                               # Redis caído o mal configurado
+        registro.exception('No se pudo encolar la revisión de la carga %s', carga_id)
+        carga = Carga.objects.filter(pk=carga_id).first()
+        if carga is not None and AVISO_COLA not in carga.revision:
+            Carga.objects.filter(pk=carga_id).update(revision=[*carga.revision, AVISO_COLA])
+        return False
 VISTA_PREVIA_MAX = 20_000
 REVISION_RECEPCION = [
     ['ok', 'Recibida en cuarentena', 'Los archivos se guardaron fuera del sitio público con su huella SHA-256.'],
@@ -81,6 +99,7 @@ class Cargas(APIView):
         carga = Carga(titulo=datos['capa'], modo=datos['modo'], formato=formato, estudio=datos['estudio'],
                       crs_declarado=datos.get('crs', ''), mapeo=datos.get('mapeo'), creado_por=request.user)
         guardados = almacen.guardar(carga.id, archivos)
+        guardada = False
         try:
             huella = datos.get('sha256')
             if huella and huella not in {g[3] for g in guardados}:
@@ -99,13 +118,15 @@ class Cargas(APIView):
                         EventoCarga.objects.create(carga=carga, accion='carga_recibida', usuario=request.user.get_username(),
                                                    detalle={'archivos': len(guardados)})
                         registrar(request, 'carga_recibida', carga=carga.id, capa=carga.layer_key, version=carga.version)
-                        transaction.on_commit(lambda: procesar.delay(carga.id))
+                        transaction.on_commit(lambda: encolar(carga.id))
+                    guardada = True
                     break
                 except IntegrityError:          # dos envíos de la misma capa a la vez: se recalcula la versión
                     if intento == 2:
                         raise
         except BaseException:
-            almacen.borrar(carga.id)
+            if not guardada:                        # si la carga ya quedó en la base, sus archivos se conservan
+                almacen.borrar(carga.id)
             raise
         carga.refresh_from_db()
         return Response(respuesta_alta(carga), status=201)

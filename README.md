@@ -250,6 +250,7 @@ Comandos útiles de Docker, desde `backend/`:
 | `docker compose run --rm api python manage.py test` | Pruebas del servicio contra PostGIS, Redis y ClamAV. |
 | `docker compose exec worker celery -A config call nucleo.ping` | Comprueba que el worker recibe tareas (responde `pong` en sus registros). |
 | `docker compose build` | Reconstruye la imagen tras cambiar `requirements*.txt` o el `Dockerfile`. |
+| `docker compose run --rm api python manage.py reencolar_cargas` | Vuelve a pedir la revisión de las cargas que quedaron en «Recibida» (por ejemplo, si Redis o el worker estuvieron caídos). |
 | `docker compose down` | Apaga los contenedores y conserva los datos. |
 | `docker compose down -v` | Apaga y **borra** los datos (base, cola, firmas de ClamAV, fotografías y cuarentena). |
 

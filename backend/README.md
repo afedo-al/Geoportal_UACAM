@@ -201,8 +201,12 @@ espera a la administración) o `requiere_correccion` (con el motivo en `revision
 
 Revisión automática (worker, tarea `cargas.procesar`):
 
+0. Si la cola (Redis) no responde al subir la capa, la carga queda guardada en `recibida` con el aviso «Revisión
+   automática en espera», sin borrar sus archivos. `python manage.py reencolar_cargas` la vuelve a pedir (es seguro
+   repetirlo: solo actúa sobre cargas `recibida`).
 1. **ClamAV** escanea cada archivo; si encuentra algo, la carga se devuelve y sus archivos se borran.
-2. **Contenido**: cada archivo debe ser lo que dice su extensión (firmas de programas, HTML, ZIP, Shapefile, dBASE,
+2. **Contenido**: un Shapefile admite también `.qpj` (QGIS) y los índices `.sbn` y `.sbx` (ArcGIS); un ZIP con un Shapefile
+   incompleto puede venir con los componentes que faltan aparte. Cada archivo debe ser lo que dice su extensión (firmas de programas, HTML, ZIP, Shapefile, dBASE,
    GeoPackage y TIFF); ZIP sin rutas peligrosas, cifrado, programas, anidados ni bombas; KML, GPX y XML sin DOCTYPE ni
    entidades (XXE); Excel sin macros ni objetos incrustados.
 3. **GDAL/OGR** lee la capa (dentro de un ZIP o KMZ con `/vsizip/`) y toma el sistema de referencia del archivo, el

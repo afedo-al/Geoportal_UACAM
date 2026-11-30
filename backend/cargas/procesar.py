@@ -8,11 +8,13 @@ import decimal
 import math
 import os
 import re
+import stat
+import zipfile
 
 from django.conf import settings
 from django.contrib.gis.gdal import CoordTransform, DataSource, GDALException, GDALRaster, OGRGeometry, SpatialReference
 
-from .almacen import Rechazo, revisar_zip
+from .almacen import Rechazo, revisar_contenido, revisar_zip
 
 WGS84 = 4326
 CAPAS_GPX_OMITIDAS = {'route_points', 'track_points'}
@@ -93,12 +95,43 @@ class Lector:
             if len(candidatos) > 1 and formato == 'zip':
                 raise Rechazo('El ZIP contiene más de una capa', ', '.join(os.path.basename(c) for c in candidatos[:5]) + '. Envía una capa por ZIP.')
             interno = candidatos[0]
+            if formato == 'zip' and interno.lower().endswith('.shp') and self._componentes_aparte():
+                return self._shapefile_mixto(interno), 'shapefile'
             efectivo = {'.shp': 'shapefile', '.geojson': 'geojson', '.json': 'geojson', '.kml': 'kml', '.gpx': 'gpx', '.gpkg': 'gpkg',
                         '.csv': 'csv'}[os.path.splitext(interno.lower())[1]]
             return f'/vsizip/{self.ruta(ext)}/{interno}', efectivo
         ext = {'geojson': 'geojson' if (self.carpeta / 'capa.geojson').exists() else 'json', 'kml': 'kml', 'gpx': 'gpx',
                'gpkg': 'gpkg', 'csv': 'csv', 'xlsx': 'xlsx'}[formato]
         return self.ruta(ext), formato
+
+    COMPONENTES_SHP = ('shp', 'shx', 'dbf', 'prj', 'cpg')
+
+    def _componentes_aparte(self):
+        return any((self.carpeta / f'capa.{e}').exists() for e in ('shx', 'dbf', 'prj', 'cpg'))
+
+    def _shapefile_mixto(self, interno):
+        """Un ZIP con un Shapefile incompleto más los componentes que la persona añadió aparte: se sacan del ZIP
+        los que faltan (con nombres fijos, nunca los del ZIP) y se lee el conjunto como un Shapefile suelto."""
+        raiz = interno[:-4]
+        with zipfile.ZipFile(self.ruta('zip')) as zf:
+            nombres = {n.lower(): n for n in zf.namelist()}
+            for ext in self.COMPONENTES_SHP:
+                destino = self.carpeta / f'capa.{ext}'
+                miembro = nombres.get(f'{raiz}.{ext}'.lower())
+                if destino.exists() or not miembro:
+                    continue
+                with zf.open(miembro) as origen, open(destino, 'xb') as salida:
+                    while True:
+                        trozo = origen.read(1024 * 1024)
+                        if not trozo:
+                            break
+                        salida.write(trozo)
+                os.chmod(destino, stat.S_IRUSR | stat.S_IWUSR)
+                revisar_contenido(destino, ext, os.path.basename(miembro))
+        faltan = [e for e in ('shx', 'dbf') if not (self.carpeta / f'capa.{e}').exists()]
+        if faltan:
+            raise Rechazo('Al Shapefile le faltan componentes', ', '.join(f'.{e}' for e in faltan) + ' (ni en el ZIP ni aparte).')
+        return self.ruta('shp')
 
     # ---------------- lectura ----------------
     def leer(self):
