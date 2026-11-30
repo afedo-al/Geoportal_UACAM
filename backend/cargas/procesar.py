@@ -95,8 +95,14 @@ class Lector:
             if len(candidatos) > 1 and formato == 'zip':
                 raise Rechazo('El ZIP contiene más de una capa', ', '.join(os.path.basename(c) for c in candidatos[:5]) + '. Envía una capa por ZIP.')
             interno = candidatos[0]
-            if formato == 'zip' and interno.lower().endswith('.shp') and self._componentes_aparte():
-                return self._shapefile_mixto(interno), 'shapefile'
+            if formato == 'zip' and interno.lower().endswith('.shp'):
+                if self._componentes_aparte():
+                    return self._shapefile_mixto(interno), 'shapefile'
+                # GDAL abre un .shp aunque le falte la tabla de atributos; como en la interfaz, se exigen .shx y .dbf
+                en_zip = {n.lower() for n in nombres}
+                faltan = [e for e in ('shx', 'dbf') if f'{interno[:-4]}.{e}'.lower() not in en_zip]
+                if faltan:
+                    raise Rechazo('Al Shapefile le faltan componentes', ', '.join(f'.{e}' for e in faltan) + ' (no están en el ZIP).')
             efectivo = {'.shp': 'shapefile', '.geojson': 'geojson', '.json': 'geojson', '.kml': 'kml', '.gpx': 'gpx', '.gpkg': 'gpkg',
                         '.csv': 'csv'}[os.path.splitext(interno.lower())[1]]
             return f'/vsizip/{self.ruta(ext)}/{interno}', efectivo
