@@ -132,6 +132,11 @@ export const DATASETS = [
   },
   {
     id: 'qgisAnp', name: 'Áreas naturales protegidas federales (2020)', url: `${DATA}anp_federales_2020.geojson`, visible: false, zIndex: 405, label: 'NOMBRE',
+    /* Niveles de detalle, como en Climas: 28 200 vértices bajan a ~6 000 y ~8 600 cuando el mapa está alejado */
+    lod: [
+      { url: `${DATA}anp_federales_2020_z5.geojson`, minResolution: 3000 },
+      { url: `${DATA}anp_federales_2020_z6.geojson`, minResolution: 1200 }
+    ],
     sym: { t: 'ramp', ramp: ANP_CATS.map(c => c[2]) },
     style: p => ({ color: '#ffffff', weight: 0.8, opacity: 0.9, fillColor: anpCat(p.CAT_MANEJO)[2], fillOpacity: 0.55 }),
     tip: p => `${p.NOMBRE} · ${anpCat(p.CAT_MANEJO)[1]} · ${fmtNum(p.SUPERFICIE)} ha`,
@@ -148,7 +153,7 @@ export const DATASETS = [
       bbox: [11.97, 32.48, -118.63, -85.4], formato: 'Shapefile → GeoJSON', tam: '7.1 MB (SHP original)',
       lic: 'Uso libre citando la fuente (CONANP)', resp: 'SEMARNAT · CONANP',
       fuente: 'CONANP (2020). Áreas Naturales Protegidas Federales de la República Mexicana, agosto 2020.',
-      linaje: '182ANP_Geo_ITRF08_Agosto_2020.shp sin reproyectar (ITRF 2008 ≈ WGS 84) y simplificado (Douglas-Peucker 0.001°): 445 727 → 28 206 vértices. 1 polígono corregido para que sea válido.'
+      linaje: '182ANP_Geo_ITRF08_Agosto_2020.shp sin reproyectar (ITRF 2008 ≈ WGS 84) y simplificado (Douglas-Peucker 0.001°): 445 727 → 28 206 vértices. 1 polígono corregido para que sea válido. Para escalas pequeñas se dibujan dos versiones más simplificadas (0.025° y 0.01°).'
     })
   },
   {
