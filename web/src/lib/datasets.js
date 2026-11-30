@@ -86,6 +86,11 @@ export const DATASETS = [
   },
   {
     id: 'qgisEntidades', name: 'Entidades federativas', url: `${DATA}mexico_entidades.geojson`, visible: false, zIndex: 406, label: 'NOM_ENT',
+    /* Niveles de detalle, como en Climas: 31 500 vértices bajan a ~5 000 y ~9 700 cuando el mapa está alejado */
+    lod: [
+      { url: `${DATA}mexico_entidades_z5.geojson`, minResolution: 3000 },
+      { url: `${DATA}mexico_entidades_z6.geojson`, minResolution: 1200 }
+    ],
     sym: { t: 'poly', c: '#0b1f3a', f: 'transparent' },
     style: () => ({ color: '#0b1f3a', weight: 1.1, opacity: 0.8, fillColor: '#0b1f3a', fillOpacity: 0 }),
     symbology: { mode: 'single', color: '#0b1f3a', fillColor: '#0b1f3a', weight: 1.1, opacity: 0.8, fillOpacity: 0 },
@@ -96,7 +101,7 @@ export const DATASETS = [
       pub: '', act: '', res: 'Simplificado a ~400 m para la web', crs: 'EPSG:4326 (WGS 84)',
       bbox: [14.53, 32.72, -118.37, -86.71], formato: 'Shapefile → GeoJSON', tam: '10.7 MB (SHP original)', lic: 'Por documentar',
       resp: 'Por documentar', fuente: 'Por documentar (cartografía nacional)',
-      linaje: 'mexico.shp simplificado (Douglas-Peucker 0.004°): 686 147 → 31 524 vértices. Las islas pequeñas se conservan sin simplificar. 13 polígonos corregidos para que sean válidos.'
+      linaje: 'mexico.shp simplificado (Douglas-Peucker 0.004°): 686 147 → 31 524 vértices. Las islas pequeñas se conservan sin simplificar. 13 polígonos corregidos para que sean válidos. Para escalas pequeñas se dibujan dos versiones más simplificadas (0.025° y 0.01°).'
     })
   },
   {
