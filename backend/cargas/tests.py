@@ -481,7 +481,7 @@ class CorreccionesRevisionTest(CargasBase):
 
     def test_zip_incompleto_sin_el_componente_aparte(self):
         zip_, _ = self.zip_sin('dbf')
-        self.assertRechazo(self.enviar(zip_), 'gdal')
+        self.assertRechazo(self.enviar(zip_), 'faltan componentes')
 
     def test_componentes_sueltos_solo_con_shp_o_zip(self):
         r = self.enviar([archivo('agua.geojson', geojson()), archivo('agua.dbf', b'\x03' + b'\x00' * 40)])
