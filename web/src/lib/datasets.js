@@ -40,6 +40,24 @@ const CLIMA_GROUPS = [
   ['Muy árido', '#c6763f', '^BW']
 ].map(([nombre, color, patron]) => [nombre, color, patron, new RegExp(patron)]);
 const climaGroup = t => CLIMA_GROUPS.find(g => g[3].test(String(t || ''))) || ['Sin clasificar', '#9aa3ad'];
+/* Categorías de manejo de las ANP federales (campo CAT_MANEJO): clave, nombre y color */
+const ANP_CATS = [
+  ['RB', 'Reserva de la Biosfera', '#1f6b3a'],
+  ['PN', 'Parque Nacional', '#4f9d4a'],
+  ['APFF', 'Área de Protección de Flora y Fauna', '#a3c45a'],
+  ['APRN', 'Área de Protección de Recursos Naturales', '#c9a64a'],
+  ['MN', 'Monumento Natural', '#8a5a9e'],
+  ['SANT', 'Santuario', '#2f8fa6']
+];
+const anpCat = c => ANP_CATS.find(x => x[0] === c) || ['', 'Sin categoría', '#9aa3ad'];
+/* Cuencas hidrológicas de Quintana Roo (campo CUENCA): nombre y color */
+const CUENCAS = [
+  ['QUINTANA ROO', '#4a90c2'],
+  ['YUCATAN', '#9cc3e0'],
+  ['BAHÍA DE CHETUMAL Y OTRAS', '#2b5f8a'],
+  ['CUENCAS CERRADAS', '#7fb8a8']
+];
+const cuencaColor = c => (CUENCAS.find(x => x[0] === c) || [null, '#9aa3ad'])[1];
 const DENS_LABELS = DENS_COLORS.map((c, i) => i === 0 ? `Menos de ${DENS_BREAKS[0]}` : i === DENS_BREAKS.length ? `${DENS_BREAKS[i - 1]} o más` : `${DENS_BREAKS[i - 1]} a ${DENS_BREAKS[i]}`);
 const testMeta = o => ({ cat: 'Capa de referencia', estatus: 'Referencia', tipo: 'Vector · Polígonos', escala: '—', palabras: [], access: 'Público', ...o });
 const DATA = `${import.meta.env.BASE_URL}data/`;
@@ -99,6 +117,46 @@ export const DATASETS = [
       bbox: [14.54, 32.72, -118.4, -86.71], formato: 'Shapefile → GeoJSON', tam: '17.9 MB (SHP original)', lic: 'CC BY-NC 2.5 MX (citar a CONABIO)',
       escala: '1:1 000 000', resp: 'CONABIO', fuente: 'García, E. (1998). Climas, escala 1:1 000 000. CONABIO.',
       linaje: 'clima1mgw.shp simplificado (Douglas-Peucker 0.006°): 1 114 341 → 72 235 vértices, 1 182 polígonos. Textos del DBF recodificados.'
+    })
+  },
+  {
+    id: 'qgisAnp', name: 'Áreas naturales protegidas federales (2020)', url: `${DATA}anp_federales_2020.geojson`, visible: false, zIndex: 405, label: 'NOMBRE',
+    sym: { t: 'ramp', ramp: ANP_CATS.map(c => c[2]) },
+    style: p => ({ color: '#ffffff', weight: 0.8, opacity: 0.9, fillColor: anpCat(p.CAT_MANEJO)[2], fillOpacity: 0.55 }),
+    tip: p => `${p.NOMBRE} · ${anpCat(p.CAT_MANEJO)[1]} · ${fmtNum(p.SUPERFICIE)} ha`,
+    legend: { title: 'Categoría de manejo (campo CAT_MANEJO)', items: ANP_CATS.map(c => [c[2], c[1]]) },
+    /* Basada en reglas: una regla por categoría de manejo, con su color */
+    symbology: {
+      mode: 'rules', field: 'CAT_MANEJO', rules: ANP_CATS.map(([clave, label, color]) => ({ label, color, pattern: `^${clave}$` })),
+      elseLabel: 'Sin categoría', elseColor: '#9aa3ad', color: '#ffffff', weight: 0.8, opacity: 0.9, fillOpacity: 0.55
+    },
+    meta: testMeta({
+      id: 'REF-CONANP-ANP-2020', temas: 'Conservación · Áreas naturales protegidas',
+      resumen: 'Las 182 áreas naturales protegidas de competencia federal, con categoría de manejo, superficie terrestre y marina, y fechas de decreto.',
+      pub: '2020-08', act: '2020-08', res: 'Simplificado a ~100 m para la web', crs: 'Original MEXICO ITRF 2008 (geográficas) · se muestra en WGS 84',
+      bbox: [11.97, 32.48, -118.63, -85.4], formato: 'Shapefile → GeoJSON', tam: '7.1 MB (SHP original)',
+      lic: 'Uso libre citando la fuente (CONANP)', resp: 'SEMARNAT · CONANP',
+      fuente: 'CONANP (2020). Áreas Naturales Protegidas Federales de la República Mexicana, agosto 2020.',
+      linaje: '182ANP_Geo_ITRF08_Agosto_2020.shp sin reproyectar (ITRF 2008 ≈ WGS 84) y simplificado (Douglas-Peucker 0.001°): 445 727 → 28 210 vértices.'
+    })
+  },
+  {
+    id: 'qgisCuencas', name: 'Cuencas hidrológicas de Quintana Roo', url: `${DATA}cuencas_qroo.geojson`, visible: false, zIndex: 403, label: 'SUBCUENCA',
+    sym: { t: 'ramp', ramp: CUENCAS.map(c => c[1]) },
+    style: p => ({ color: '#ffffff', weight: 1, opacity: 0.9, fillColor: cuencaColor(p.CUENCA), fillOpacity: 0.6 }),
+    tip: p => `${p.SUBCUENCA} · cuenca ${p.CUENCA} · ${fmtNum(p.AREA_KM2)} km²`,
+    legend: { title: 'Cuenca (campo CUENCA)', items: CUENCAS.map(([n, c]) => [c, n]) },
+    symbology: {
+      mode: 'rules', field: 'CUENCA', rules: CUENCAS.map(([label, color]) => ({ label, color, pattern: `^${label}$` })),
+      elseLabel: 'Otra cuenca', elseColor: '#9aa3ad', color: '#ffffff', weight: 1, opacity: 0.9, fillOpacity: 0.6
+    },
+    meta: testMeta({
+      id: 'QROO-CUENCAS', temas: 'Hidrología · Cuencas y subcuencas',
+      resumen: 'Subcuencas de las regiones hidrológicas 32 (Yucatán Norte) y 33 (Yucatán Este) que cubren Quintana Roo, con tipo de cuenca, drenaje y superficie.',
+      pub: '', act: '', res: 'Simplificado a ~40 m para la web', crs: 'Original WGS 84 / UTM 16N (EPSG:32616) · se muestra en WGS 84',
+      bbox: [17.82, 21.61, -89.42, -86.74], formato: 'Shapefile → GeoJSON', tam: '1.7 MB (SHP original)', lic: 'Por documentar',
+      resp: 'Por documentar', fuente: 'Por documentar (subcuencas hidrológicas RH32 y RH33)',
+      linaje: 'CuencasdeQRoo.shp reproyectado de UTM 16N a WGS 84 y simplificado (Douglas-Peucker 0.0004°): 106 230 → 17 535 vértices. Se quitaron los campos internos layer y path.'
     })
   }
 ];
