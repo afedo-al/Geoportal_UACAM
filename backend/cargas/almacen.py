@@ -21,7 +21,7 @@ PRINCIPALES = {
     'geojson': 'geojson', 'json': 'geojson', 'shp': 'shapefile', 'zip': 'zip', 'kml': 'kml', 'kmz': 'kmz',
     'gpx': 'gpx', 'csv': 'csv', 'xlsx': 'xlsx', 'gpkg': 'gpkg', 'tif': 'geotiff', 'tiff': 'geotiff',
 }
-COMPONENTES = {'shx', 'dbf', 'prj', 'cpg'}
+COMPONENTES = {'shx', 'dbf', 'prj', 'cpg', 'qpj', 'sbn', 'sbx'}   # .qpj de QGIS; .sbn y .sbx, índices espaciales de ArcGIS
 METADATOS = {'xml'}
 EJECUTABLES = {
     'exe', 'dll', 'com', 'bat', 'cmd', 'ps1', 'sh', 'bash', 'js', 'mjs', 'vbs', 'jar', 'msi', 'scr', 'php', 'phtml',
@@ -90,8 +90,9 @@ def clasificar(nombres):
         faltan = {'shx', 'dbf'} - componentes
         if faltan:
             raise ErrorApi(422, f'Al Shapefile le falta: {", ".join("." + f for f in sorted(faltan))}.')
-    elif componentes:
-        raise ErrorApi(422, f'Los archivos .{", .".join(sorted(componentes))} solo acompañan a un .shp.')
+    elif componentes and formato != 'zip':
+        # Junto a un ZIP sí se admiten: son los que faltaban dentro del ZIP y la persona añadió aparte
+        raise ErrorApi(422, f'Los archivos .{", .".join(sorted(componentes))} solo acompañan a un .shp o a un ZIP con un Shapefile.')
     return formato, extensiones
 
 
@@ -182,7 +183,7 @@ def revisar_contenido(ruta, ext, nombre):
         raise Rechazo(f'«{nombre}» no es un TIFF', 'La cabecera no es TIFF.')
     if ext in ('geojson', 'json') and not bajo.startswith(b'{'):
         raise Rechazo(f'«{nombre}» no es GeoJSON', 'Un GeoJSON empieza con «{».')
-    if ext in ('kml', 'gpx', 'xml', 'prj', 'cpg', 'geojson', 'json', 'csv'):
+    if ext in ('kml', 'gpx', 'xml', 'prj', 'cpg', 'qpj', 'geojson', 'json', 'csv'):
         _revisar_texto(ruta, ext, nombre)
     if es_zip:
         revisar_zip(ruta, nombre, ext)
@@ -190,7 +191,7 @@ def revisar_contenido(ruta, ext, nombre):
 
 def _revisar_texto(ruta, ext, nombre):
     tam = os.path.getsize(ruta)
-    if ext in ('prj', 'xml', 'cpg') and tam > 2 * 1024 * 1024:
+    if ext in ('prj', 'xml', 'cpg', 'qpj') and tam > 2 * 1024 * 1024:
         raise Rechazo(f'«{nombre}» es demasiado grande para su tipo', 'Hasta 2 MB.')
     with open(ruta, 'rb') as f:
         muestra = f.read(4 * 1024 * 1024)

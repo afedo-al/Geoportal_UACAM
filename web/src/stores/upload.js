@@ -603,8 +603,12 @@ function showServerState(it, body) {
 }
 
 /* Después de enviar, la revisión del servidor sigue en segundo plano: se consulta su estado hasta que termina */
+/* La revisión de una capa grande (antivirus y GDAL) puede tardar, y ClamAV reintenta si no responde: se consulta
+   hasta 2 horas, cada vez con más espacio (como máximo cada 30 s). Si se agota, se avisa en lugar de quedar «revisando». */
+const SEGUIMIENTO_MAX_MS = 2 * 60 * 60 * 1000;
 async function followUpload(itemId, serverId) {
-  for (let i = 0, wait = 1500; i < 120; i++, wait = Math.min(wait * 1.3, 10000)) {
+  const fin = Date.now() + SEGUIMIENTO_MAX_MS;
+  for (let wait = 1500; Date.now() < fin; wait = Math.min(wait * 1.3, 30000)) {
     await new Promise(r => setTimeout(r, wait));
     const it = byId(itemId);
     if (!it || it.serverId !== serverId) return;
@@ -617,12 +621,20 @@ async function followUpload(itemId, serverId) {
     showToast(bad ? 'error' : 'success', bad ? 'Devuelta por el servidor' : 'Revisión del servidor superada', `«${it.layerName}»: ${body.estadoTexto.toLowerCase()}.`);
     return;
   }
+  const it = byId(itemId);
+  if (it && it.serverId === serverId) {
+    it.message = msg('clock', ['b', 'La revisión del servidor sigue en curso.'], ['t', ' Consulta su estado en la pantalla Revisión; aquí ya no se actualiza.']);
+  }
 }
 
 function sendOne(it) {
   return new Promise(resolve => {
     const fd = new FormData();
-    Object.values(it.parts).forEach(file => file && fd.append('archivos', file));
+    /* Todos los archivos de la capa: los principales, los componentes añadidos aparte de un ZIP y el XML de
+       metadatos (si es un archivo suelto; el que viene dentro de un ZIP ya va en el ZIP) */
+    [...Object.values(it.parts), ...Object.values(it.extra || {}), it.sidecar]
+      .filter(file => file instanceof File)
+      .forEach(file => fd.append('archivos', file));
     fd.append('capa', it.layerName);
     fd.append('clave', layerKey(it.layerName));
     if (it.previous) fd.append('modo', it.updateMode || 'actualizar');

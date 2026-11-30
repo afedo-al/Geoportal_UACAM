@@ -444,3 +444,62 @@ class ClamAVRealTest(TestCase):
             bueno.write_bytes(geojson())
             self.assertIn('Eicar', antivirus.escanear(malo))
             self.assertIsNone(antivirus.escanear(bueno))
+
+
+class CorreccionesRevisionTest(CargasBase):
+    """Errores encontrados en la revisión del código (noviembre de 2026)."""
+
+    def shp(self):
+        FormatosTest.utm(self, self.tmp('agua.shp'), 'ESRI Shapefile')
+        return {e: self.tmp(f'agua.{e}').read_bytes() for e in ('shp', 'shx', 'dbf', 'prj')}
+
+    def test_shapefile_con_componentes_de_qgis_y_arcgis(self):
+        p = self.shp()
+        archivos = [archivo(f'agua.{e}', b) for e, b in p.items()]
+        archivos += [archivo('agua.qpj', p['prj']), archivo('agua.sbn', b'\x00' * 120), archivo('agua.sbx', b'\x00' * 120)]
+        r = self.enviar(archivos)
+        self.assertEqual(r.status_code, 201, r.content)
+        d = self.detalle(r.json()['id'])
+        self.assertEqual(d['estado'], EN_REVISION, d['revision'])
+        self.assertEqual(sorted(a['nombre'].rsplit('.', 1)[1] for a in d['archivos']), ['dbf', 'prj', 'qpj', 'sbn', 'sbx', 'shp', 'shx'])
+
+    def zip_sin(self, falta):
+        p = self.shp()
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+            for e, b in p.items():
+                if e != falta:
+                    z.writestr(f'datos/agua.{e}', b)
+        return archivo('agua.zip', buf.getvalue()), archivo(f'agua.{falta}', p[falta])
+
+    def test_zip_con_componente_anadido_aparte(self):
+        zip_, dbf = self.zip_sin('dbf')
+        d = self.detalle(self.enviar([zip_, dbf]).json()['id'])
+        self.assertEqual((d['estado'], d['entidades']), (EN_REVISION, 2), d['revision'])
+        p = next(e for e in Entidad.objects.filter(carga_id=d['id']) if e.geom.geom_type == 'Point')
+        self.assertAlmostEqual(p.geom.x, -90.55, places=6)      # el .prj vino dentro del ZIP: se convirtió desde UTM
+
+    def test_zip_incompleto_sin_el_componente_aparte(self):
+        zip_, _ = self.zip_sin('dbf')
+        self.assertRechazo(self.enviar(zip_), 'gdal')
+
+    def test_componentes_sueltos_solo_con_shp_o_zip(self):
+        r = self.enviar([archivo('agua.geojson', geojson()), archivo('agua.dbf', b'\x03' + b'\x00' * 40)])
+        self.assertEqual(r.status_code, 422)
+
+    def test_si_la_cola_no_responde_la_carga_se_conserva_y_se_reencola(self):
+        from unittest import mock
+        from django.core.management import call_command
+        from .tasks import procesar
+        with mock.patch.object(procesar, 'delay', side_effect=ConnectionError('Redis no responde')):
+            r = self.enviar(archivo('agua.geojson', geojson()))
+        self.assertEqual(r.status_code, 201, r.content)
+        id = r.json()['id']
+        d = self.detalle(id)
+        self.assertEqual(d['estado'], 'recibida')
+        self.assertTrue(any(c[1] == 'Revisión automática en espera' for c in d['revision']))
+        self.assertTrue((carpeta_de(id) / 'capa.geojson').exists())        # no se borraron los archivos
+        salida = io.StringIO()
+        call_command('reencolar_cargas', '--minutos', '0', stdout=salida)
+        self.assertIn('1 de 1', salida.getvalue())
+        self.assertEqual(self.detalle(id)['estado'], EN_REVISION)

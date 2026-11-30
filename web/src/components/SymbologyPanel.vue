@@ -28,7 +28,7 @@ const model = computed(() => symbologyModel(props.entry, draft.value));
 const dirty = computed(() => JSON.stringify(draft.value) !== JSON.stringify(styleConfigOf(props.entry)));
 const modified = computed(() => hasCustomStyle(props.entry));
 const isOriginalDraft = computed(() => JSON.stringify(draft.value) === JSON.stringify(original.value));
-const manualAvailable = computed(() => !!draft.value.breaks);
+const manualAvailable = computed(() => !!draft.value.breaks && draft.value.breaksField === draft.value.field);
 
 watch(() => props.entry.id, () => load(styleConfigOf(props.entry)));
 /* Campo propuesto al cambiar de modo: el primero que realmente varía (un identificador constante no sirve para
@@ -42,6 +42,8 @@ function proposeField(mode) {
 }
 watch(() => draft.value.mode, mode => {
   if (cargando) return;
+  draft.value.hiddenClasses = [];
+  draft.value.hiddenCategories = [];
   if (mode === 'rules') { draft.value.field = original.value.field; draft.value.rules = original.value.rules; return; }
   const fields = mode === 'graduated' ? numericFields.value : allFields.value;
   if (mode !== 'single' && !fields.includes(draft.value.field)) draft.value.field = proposeField(mode);
@@ -55,7 +57,15 @@ watch(() => [draft.value.field, draft.value.classes, draft.value.classification,
   if (draft.value.mode === 'graduated') draft.value.hiddenCategories = [];
   if (draft.value.classification === MANUAL && draft.value.breaks) draft.value.classes = draft.value.breaks.length - 1;
 });
-watch(() => draft.value.field, () => { if (!cargando && draft.value.mode !== 'rules') draft.value.hiddenCategories = []; });
+watch(() => draft.value.field, () => {
+  if (cargando) return;
+  if (draft.value.mode !== 'rules') draft.value.hiddenCategories = [];
+  if (draft.value.classification === MANUAL && !manualAvailable.value) {
+    draft.value.classification = 'equal';
+    draft.value.colors = null;
+    draft.value.labels = null;
+  }
+});
 /* Elegir otra rampa o invertirla reemplaza los colores propios de la capa */
 function chooseRamp(k) { draft.value.ramp = k; draft.value.colors = null; rampOpen.value = false; }
 watch(() => draft.value.invert, () => { if (!cargando) draft.value.colors = null; });
