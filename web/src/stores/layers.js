@@ -14,6 +14,7 @@ import { ui, showToast, startTask, setDock, confirmAction } from './ui.js';
 import { session, onSessionStart, onSessionEnd } from './session.js';
 import { api, apiHref, hasApi } from '../lib/api.js';
 import { loadReviewDemo } from '../lib/local-review.js';
+import { BRAND } from '../lib/brand.js';
 import { onStudyChange, onStudyDeleted, metaFromStudy, studyEntry } from './studies.js';
 import { router } from '../router.js';
 
@@ -37,7 +38,7 @@ const STYLE_FIELDS = ['color', 'fillColor', 'weight', 'opacity', 'fillOpacity', 
   'breaks', 'breaksField', 'labels', 'colors', 'rules', 'elseLabel', 'elseColor'];
 const MODES = ['single', 'categorized', 'graduated', 'rules'];
 const defaultStyle = {
-  color: '#214c7e', fillColor: '#214c7e', weight: 1.5, opacity: 0.95, fillOpacity: 0.22, pointRadius: 5,
+  color: BRAND.navy700, fillColor: BRAND.navy700, weight: 1.5, opacity: 0.95, fillOpacity: 0.22, pointRadius: 5,
   mode: 'single', field: '', classes: 5, classification: 'equal', ramp: DEFAULT_RAMP, invert: false, precision: 0,
   palette: DEFAULT_PALETTE, hiddenClasses: [], hiddenCategories: [],
   breaks: null, breaksField: null, labels: null, colors: null, rules: null, elseLabel: 'Resto', elseColor: '#9aa3ad'
@@ -105,6 +106,14 @@ const cleanStyle = value => {
     hiddenCategories: Array.isArray(s.hiddenCategories) ? s.hiddenCategories.map(String).slice(0, MAX_CATEGORIES + 1) : []
   };
 };
+/* El estilo local de una versión publicada pasa a la que la reemplaza (si esa aún no tiene uno propio) */
+function moveSavedStyle(from, to) {
+  const all = store.get(STYLE_KEY, {});
+  if (!all || typeof all !== 'object' || !(from in all)) return;
+  if (!(to in all)) all[to] = all[from];
+  delete all[from];
+  store.set(STYLE_KEY, all);
+}
 const persistStyle = (id, style) => {
   const all = store.get(STYLE_KEY, {});
   store.set(STYLE_KEY, { ...(all && typeof all === 'object' ? all : {}), [id]: style });
@@ -219,7 +228,7 @@ function layerStyle(e, props) {
     fill = regla.color;
   }
   /* Sin valor (o fuera de las categorías listadas): solo el contorno, para que la entidad siga visible e identificable */
-  if (!fill) return vectorStyle({ ...comun, fillColor: '#c2cbd5', fillOpacity: 0.05 }, '#c2cbd5');
+  if (!fill) return vectorStyle({ ...comun, fillColor: BRAND.lineStrong, fillOpacity: 0.05 }, BRAND.lineStrong);
   return vectorStyle({ ...comun, fillColor: fill }, fill);
 }
 /* Campos de la capa: todos (Categorizado) o solo los numéricos (Graduado) */
@@ -332,7 +341,9 @@ async function syncPublished() {
     } catch { list = []; }
   }
   const keep = new Set(list.map(c => `pub:${c.id}`));
+  const replaced = new Map();   // clave de la capa → versión que se va: su estilo local y si estaba encendida pasan a la nueva
   layers.entries.filter(e => e.remote && !keep.has(e.id)).forEach(e => {
+    if (e.layerKey) replaced.set(e.layerKey, { id: e.id, visible: e.visible });
     removeLayer(e.olLayer);
     featuresOf.delete(e.id);
     if (layers.selected === e.id) { layers.selected = null; layers.feature = null; }
@@ -340,9 +351,12 @@ async function syncPublished() {
   });
   list.forEach(c => {
     if (layers.entries.some(e => e.id === `pub:${c.id}`)) return;
+    const prev = replaced.get(c.layerKey);
+    if (prev) moveSavedStyle(prev.id, `pub:${c.id}`);
     const e = publishedEntry(c);
     layers.entries.push(e);
     addLayer(e.olLayer);   // si el mapa aún no existe, initMap la añade con las demás
+    if (prev?.visible) toggleLayer(e.id, true);
   });
 }
 onSessionStart(() => loadPublished());
@@ -654,7 +668,7 @@ export function showLayerInfo(id) {
 
 /* ---------------- capas de sesión (vista previa local, no publicada) ---------------- */
 let sessionCounter = 0;
-const PALETTE = ['#d4a64c', '#214c7e', '#b04a2f', '#2d6a4f', '#6b4fa0'];
+const PALETTE = [BRAND.navy700, '#e6ad00', '#b04a2f', '#2d6a4f', '#6b4fa0'];   // azul y oro UACAM primero
 
 export function addSessionLayer(name, geojson, metaRecord, studyId = null) {
   const id = `sesion-${++sessionCounter}`;

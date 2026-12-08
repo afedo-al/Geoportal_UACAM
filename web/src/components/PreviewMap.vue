@@ -10,11 +10,12 @@ import Overlay from 'ol/Overlay.js';
 import { defaults as defaultControls } from 'ol/control/defaults.js';
 import { fromLonLat } from 'ol/proj.js';
 import { addBaseTo, vectorStyle } from '../stores/map.js';
+import { BRAND } from '../lib/brand.js';
 
 const props = defineProps({ geojson: { type: Object, default: null } });
 const el = ref(null);
 let map = null, layer = null, tip = null, tipEl = null;
-const style = vectorStyle({ color: '#214c7e', weight: 1.4, fillColor: '#214c7e', fillOpacity: 0.18 }, '#214c7e');
+const style = vectorStyle({ color: BRAND.navy700, weight: 1.4, fillColor: BRAND.navy700, fillOpacity: 0.18 }, BRAND.navy700);
 
 function draw() {
   if (!map) return;

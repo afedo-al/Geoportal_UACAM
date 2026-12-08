@@ -27,7 +27,7 @@ export const PLACES = [
 ];
 
 const DENS_BREAKS = [10, 25, 100, 500];
-const DENS_COLORS = ['#e3e9f3', '#aec2de', '#6f93c5', '#33609d', '#0b1f3a'];
+const DENS_COLORS = ['#e3eaf4', '#aec2de', '#6f93c5', '#1a5296', '#001f46'];
 const densColor = d => DENS_COLORS[DENS_BREAKS.filter(b => d >= b).length];
 /* Grupos climáticos: nombre, color y expresión sobre CLIMA_TIPO. La misma lista alimenta el estilo del mapa y la
    simbología «basada en reglas» que muestra el panel (se guarda como texto para poder editarla y persistirla). */
@@ -91,9 +91,9 @@ export const DATASETS = [
       { url: `${DATA}mexico_entidades_z5.geojson`, minResolution: 3000 },
       { url: `${DATA}mexico_entidades_z6.geojson`, minResolution: 1200 }
     ],
-    sym: { t: 'poly', c: '#0b1f3a', f: 'transparent' },
-    style: () => ({ color: '#0b1f3a', weight: 1.1, opacity: 0.8, fillColor: '#0b1f3a', fillOpacity: 0 }),
-    symbology: { mode: 'single', color: '#0b1f3a', fillColor: '#0b1f3a', weight: 1.1, opacity: 0.8, fillOpacity: 0 },
+    sym: { t: 'poly', c: '#001f46', f: 'transparent' },
+    style: () => ({ color: '#001f46', weight: 1.1, opacity: 0.8, fillColor: '#001f46', fillOpacity: 0 }),
+    symbology: { mode: 'single', color: '#001f46', fillColor: '#001f46', weight: 1.1, opacity: 0.8, fillOpacity: 0 },
     tip: p => `${p.NOM_ENT} · ${fmtNum(p['áreakm2'])} km²`,
     meta: testMeta({
       id: 'MEX-ENT', temas: 'División estatal',
@@ -153,7 +153,7 @@ export const DATASETS = [
       bbox: [11.97, 32.48, -118.63, -85.4], formato: 'Shapefile → GeoJSON', tam: '7.1 MB (SHP original)',
       lic: 'Uso libre citando la fuente (CONANP)', resp: 'SEMARNAT · CONANP',
       fuente: 'CONANP (2020). Áreas Naturales Protegidas Federales de la República Mexicana, agosto 2020.',
-      linaje: '182ANP_Geo_ITRF08_Agosto_2020.shp sin reproyectar (ITRF 2008 ≈ WGS 84) y simplificado (Douglas-Peucker 0.001°): 445 727 → 28 206 vértices. 1 polígono corregido para que sea válido. Para escalas pequeñas se dibujan dos versiones más simplificadas (0.025° y 0.01°).'
+      linaje: '182ANP_Geo_ITRF08_Agosto_2020.shp sin reproyectar (ITRF 2008 ≈ WGS 84) y simplificado (Douglas-Peucker 0.001°): 445 727 → 28 206 vértices. 1 polígono corregido para que sea válido. En CAT_DECRET se escribieron completas las abreviaturas (PN, PMN, RB, APFF, MN, SANT) y se corrigió «Faunica». Para escalas pequeñas se dibujan dos versiones más simplificadas (0.025° y 0.01°).'
     })
   },
   {

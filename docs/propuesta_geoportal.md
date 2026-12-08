@@ -24,7 +24,7 @@ A partir de esta necesidad se propone **DeltaMap-CEDESU**, una plataforma web qu
 
 El proyecto no se limita a un visor de mapas: es una propuesta de solución tecnológica para mejorar el manejo de la información geográfica mediante procesos estructurados de incorporación, validación, visualización y publicación de datos, con una arquitectura que permite integrar sus componentes de forma progresiva.
 
-**Estado actual (24 de noviembre de 2026).** La interfaz está completa y funciona con datos de prueba. El servicio de publicación en servidor (Django) ya ofrece acceso con usuarios y roles, bloqueo por intentos fallidos, bitácora y registro de puntos de campo con fotografías. Siguen pendientes las cargas en el servidor, la segunda revisión de archivos, la publicación definitiva y el despliegue. Ver el apartado «Cronograma» y la sección III.
+**Estado actual (8 de diciembre de 2026).** La interfaz está completa. El servicio de publicación en servidor (Django con GeoDjango y PostGIS) ya ofrece acceso con usuarios y roles, bloqueo por intentos fallidos, bitácora, registro de puntos de campo con fotografías, recepción de cargas en cuarentena con antivirus y conversión con GDAL, y revisión y publicación de capas con versiones. Siguen pendientes las teselas vectoriales con Martin, el despliegue y las pruebas con usuarios del CEDESU. Ver el apartado «Cronograma» y la sección III.
 
 ## a) Antecedentes
 
@@ -72,11 +72,11 @@ Desarrollar e implementar una plataforma web interactiva que permita centralizar
 | Meta | Cómo se verifica | Estado |
 |---|---|---|
 | Documento de requerimientos validado por el CEDESU | Se concluye la fase de análisis y se valida el alcance | Por confirmar con el CEDESU |
-| Modelo de datos y arquitectura aprobados antes de desarrollar | Hay un documento de arquitectura y un contrato de API | Documentos hechos; falta su aprobación y el modelo espacial en PostGIS |
+| Modelo de datos y arquitectura aprobados antes de desarrollar | Hay un documento de arquitectura y un contrato de API | Documentos y modelo espacial en PostGIS hechos; falta su aprobación |
 | Visor con mapa base y capas que se activan y desactivan | Se superponen, activan y consultan capas | Hecha |
-| Carga de archivos en los formatos acordados, con mensajes claros ante archivos inválidos | Los válidos se aceptan; los incompletos, falsos o peligrosos se rechazan con una explicación | Hecha en el navegador; falta el servidor |
-| Catálogo de estudios con registro, consulta y vínculo a capas | Fichas editables solo con sesión de administración | Hecha en la interfaz; falta guardarlo en el servidor |
-| Flujo de publicación con al menos borrador, en revisión y publicado | Estados con nota obligatoria al devolver o archivar | Hecha en modo local; falta el servidor |
+| Carga de archivos en los formatos acordados, con mensajes claros ante archivos inválidos | Los válidos se aceptan; los incompletos, falsos o peligrosos se rechazan con una explicación | Hecha en el navegador y en el servidor |
+| Catálogo de estudios con registro, consulta y vínculo a capas | Fichas editables solo con sesión de administración | Hecha; las fichas de las capas de referencia aún se editan solo en el navegador |
+| Flujo de publicación con al menos borrador, en revisión y publicado | Estados con nota obligatoria al devolver o archivar | Hecha en el servidor |
 | Una ronda de pruebas con usuarios del CEDESU y atención a observaciones | Informe de pruebas | Pendiente |
 | Primera versión funcional con documentación técnica y manual de usuario | Entrega y validación | En curso |
 | Lista de funciones futuras, incluidos GPS y recorridos | Documento de ampliaciones | Hecha (captura de puntos ya construida; recorridos por evaluar) |
@@ -106,7 +106,7 @@ El **registro de recorridos y trayectos** y la captura de coordenadas con GPS en
 
 ## g) Cronograma de actividades
 
-Periodo: septiembre de 2026 a abril de 2027. Las actividades se realizan en horario vespertino de lunes a viernes, con sesiones adicionales matutinas los viernes, y se interrumpen en los periodos de vacaciones (finales de diciembre y principios de enero) y de permiso económico (finales de marzo y principios de abril). El estado corresponde al 24 de noviembre de 2026 y las reuniones con el CEDESU (actividades 1, 4 y 7) deben confirmarse con el equipo.
+Periodo: septiembre de 2026 a abril de 2027. Las actividades se realizan en horario vespertino de lunes a viernes, con sesiones adicionales matutinas los viernes, y se interrumpen en los periodos de vacaciones (finales de diciembre y principios de enero) y de permiso económico (finales de marzo y principios de abril). El estado corresponde al 8 de diciembre de 2026 y las reuniones con el CEDESU (actividades 1, 4 y 7) deben confirmarse con el equipo.
 
 | N.º | Actividad | Fecha | Estado |
 |---|---|---|---|
@@ -115,21 +115,21 @@ Periodo: septiembre de 2026 a abril de 2027. Las actividades se realizan en hora
 | 3 | Boceto de la interfaz gráfica | 05/10/2026 – 16/10/2026 | Completado |
 | 4 | Reunión para cambios y requerimientos extras | 19/10/2026 – 23/10/2026 | Completado |
 | 5 | Desarrollo de la interfaz gráfica y estilización de capas específicas | 26/10/2026 – 13/11/2026 | Completado |
-| 6 | Desarrollo del backend, definición de parámetros y configuración del mapa base | 16/11/2026 – 04/12/2026 | En curso |
-| 7 | Reunión para revisión, cambios o extras | 07/12/2026 – 11/12/2026 | Pendiente |
-| 8 | Desarrollo del panel administrativo y de autenticación | 14/12/2026 – 25/12/2026 | Adelantado en parte |
-| 9 | Pasarela de carga para archivos CSV y XLSX | 11/01/2027 – 22/01/2027 | Adelantado en el navegador |
-| 10 | Captura de GPS y eventos de clic y hover sobre el mapa | 25/01/2027 – 12/02/2027 | Adelantado en parte |
-| 11 | Limpieza y carga de datos de prueba | 15/02/2027 – 05/03/2027 | Pendiente |
-| 12 | Pruebas de rendimiento y funcionalidad | 08/03/2027 – 19/03/2027 | Pendiente (hay una auditoría inicial) |
+| 6 | Desarrollo del backend, definición de parámetros y configuración del mapa base | 16/11/2026 – 04/12/2026 | Completado |
+| 7 | Reunión para revisión, cambios o extras | 07/12/2026 – 11/12/2026 | En curso (por confirmar con el CEDESU) |
+| 8 | Desarrollo del panel administrativo y de autenticación | 14/12/2026 – 25/12/2026 | Adelantado (falta el segundo factor) |
+| 9 | Pasarela de carga para archivos CSV y XLSX | 11/01/2027 – 22/01/2027 | Adelantado (navegador y servidor) |
+| 10 | Captura de GPS y eventos de clic y hover sobre el mapa | 25/01/2027 – 12/02/2027 | Adelantado (recorridos por validar con el CEDESU) |
+| 11 | Limpieza y carga de datos de prueba | 15/02/2027 – 05/03/2027 | En parte (capas de referencia) |
+| 12 | Pruebas de rendimiento y funcionalidad | 08/03/2027 – 19/03/2027 | Pendiente (medición inicial con capas de referencia) |
 | 13 | Despliegue del servidor | 05/04/2027 – 09/04/2027 | Pendiente |
 | 14 | Monitoreo de bugs | 12/04/2027 – 23/04/2027 | Pendiente |
 
 **Avance en las actividades 6, 8, 9 y 10.**
 
-- **Actividad 6:** el servicio Django ya existe con configuración por variables de entorno, salud del servicio y pruebas contra PostgreSQL. Está hecha la configuración del mapa base (fondos «Claro» y «Sin límites»); falta el modelo espacial en PostGIS.
-- **Actividad 8:** ya hay acceso con usuarios y roles (administración e investigación), bloqueo por intentos, caducidad de sesión y bitácora. Falta el segundo factor de acceso.
-- **Actividad 9:** la lectura y validación de CSV, Excel y otros formatos funciona en el navegador. Falta la recepción y validación definitiva en el servidor.
+- **Actividad 6:** el servicio Django usa GeoDjango y PostGIS, recibe y procesa cargas (Celery, Redis, ClamAV y GDAL) y publica capas con versiones; tiene 139 pruebas automáticas. El mapa base «Sin límites» usa un estilo propio de MapTiler, con «Satélite» y «Topográfico» como alternativas.
+- **Actividad 8:** ya hay acceso con usuarios y roles (administración e investigación), bloqueo por intentos, caducidad de sesión y bitácora, y la pantalla Revisión, donde la administración aprueba y publica, trabaja con el servidor. Falta el segundo factor de acceso.
+- **Actividad 9:** la lectura y validación de CSV, Excel y otros formatos funciona en el navegador, y el servidor repite la validación, pasa el antivirus y convierte los archivos con GDAL.
 - **Actividad 10:** la captura de puntos con fotografía y la importación de Excel (`Name`, `X`, `Y`, `Autor`) ya funcionan y se guardan en el servidor; los eventos de clic sobre el mapa están hechos.
 
 El cronograma es una guía y puede ajustarse según las observaciones del CEDESU, sin comprometer los tiempos de entrega. Incluye reuniones tras la fase de diseño y tras el desarrollo del backend para recoger cambios y requerimientos adicionales.
@@ -169,7 +169,7 @@ Se conservan Vue 3 y OpenLayers 10, y se incorporan los servicios del servidor s
 |---|---|---|
 | Navegador | Vue 3, OpenLayers 10 | Mapa, catálogo, carga con revisión previa en un proceso aparte (Web Worker) |
 | Entrada | nginx con HTTPS | Sitio web, proxy inverso, caché y cabeceras de seguridad |
-| API | Django (con GeoDjango y Django REST Framework previstos) | Cuentas, estudios, archivos, validación y publicación |
+| API | Django con GeoDjango y Django REST Framework | Cuentas, estudios, archivos, validación y publicación |
 | Teselas | Martin Tile Server | Teselas vectoriales (MVT) por vista y escala, solo de datos publicados |
 | Datos | PostgreSQL con PostGIS | Geometrías, estudios, metadatos, versiones y datos publicados |
 | Procesos | Celery y Redis, GDAL/OGR | Validación y conversión de archivos en tareas separadas |
@@ -177,24 +177,24 @@ Se conservan Vue 3 y OpenLayers 10, y se incorporan los servicios del servidor s
 
 **Ruta de un archivo.** (1) Selección y prevalidación local; (2) recepción segura en la API, con permisos, tamaño, tipo y antivirus; (3) procesamiento geográfico con GDAL: geometrías, sistema de coordenadas, atributos y reporte; (4) revisión de la capa por la persona administradora, que ajusta la simbología y la relaciona con un estudio; (5) aprobación y publicación: solo las versiones aprobadas llegan al público. Martin no expone archivos pendientes.
 
-**Estados de la capa.** Área privada: borrador, en revisión y correcciones. Área pública: publicado, solo con versiones autorizadas. Las versiones anteriores se archivan.
+**Estados de la capa.** Área privada: recibida, en revisión, aprobada y requiere corrección. Área pública: publicada, con una sola versión por capa. Al publicar una versión nueva, la anterior se archiva.
 
 ## 2. Qué se tiene hoy y qué falta
 
 | Ya funciona | Pendiente |
 |---|---|
-| Mapa, capas, búsqueda, consulta y medición | Modelo espacial en PostGIS |
-| Mapa base «Claro» y «Sin límites» configurable | Estilo propio de MapTiler (cuenta y clave) |
-| Catálogo y fichas de estudio | Guardarlas en el servidor |
-| Carga, revisión y vista previa en el navegador | Recepción, segunda revisión, antivirus y GDAL en el servidor |
-| Captura de puntos con fotografía, importación de Excel y exportación | Revisión y publicación reales en el servidor |
-| Acceso con usuarios y roles, bloqueo por intentos y bitácora | Segundo factor de acceso |
-| Pruebas automáticas (interfaz y servicio) y pruebas con PostgreSQL | Despliegue, respaldos y monitoreo; prueba de aceptación con el CEDESU |
+| Mapa, capas, búsqueda, consulta y medición | Teselas vectoriales con Martin |
+| Mapa base «Sin límites» con estilo propio de MapTiler | Agregar el dominio de producción a la clave de MapTiler |
+| Catálogo y fichas de estudio | Guardar en el servidor las fichas editadas de las capas de referencia |
+| Carga con revisión en el navegador y en el servidor (antivirus y GDAL) | Prueba completa en un servidor real |
+| Captura de puntos con fotografía, importación de Excel y exportación | Validar los recorridos con el CEDESU |
+| Acceso con usuarios y roles, bloqueo por intentos y bitácora; revisión y publicación con versiones | Segundo factor de acceso |
+| Pruebas automáticas (64 de la interfaz y 139 del servicio) con PostgreSQL y PostGIS | Despliegue, respaldos y monitoreo; prueba de aceptación con el CEDESU |
 
 ## 3. Rendimiento y mapa base
 
 - **Líneas moradas.** Las líneas administrativas moradas que se ven en el mapa pertenecen al estilo del mapa base de OpenStreetMap, no a las capas del proyecto (auditoría del 24 de noviembre de 2026). Se resuelve con un fondo sin límites administrativos; las capas de límites propias se mantienen como capas opcionales y no se borra ninguna geometría de los datos de investigación.
-- **Fluidez.** Con las capas de referencia actuales (1 225 entidades y 117 mil vértices) el dibujo vectorial no es el cuello de botella. Para decidir sobre WebGL, agrupación de puntos o teselas vectoriales se repetirá la medición con capas pesadas reales del CEDESU. Las metas de 60 cuadros por segundo en un equipo de referencia y de 30 en equipos modestos son objetivos, no garantías.
+- **Fluidez.** Con las cinco capas de referencia encendidas a escala nacional cada cuadro tardaba 50 ms; con niveles de detalle (geometrías más simplificadas al alejar) bajó a 27 ms. Para decidir sobre WebGL, agrupación de puntos o teselas vectoriales se repetirá la medición con capas pesadas reales del CEDESU. Las metas de 60 cuadros por segundo en un equipo de referencia y de 30 en equipos modestos son objetivos, no garantías.
 
 ## 4. Formatos de archivo admitidos
 
@@ -222,7 +222,7 @@ Se conservan Vue 3 y OpenLayers 10, y se incorporan los servicios del servidor s
 
 ## 6. Datos de prueba utilizados
 
-Climas de la CONABIO (escala 1:1,000,000), entidades de México y municipios de Quintana Roo (2015).
+Climas de la CONABIO (escala 1:1,000,000), áreas naturales protegidas federales de la CONANP (2020), entidades de México, y municipios (2015) y cuencas hidrológicas de Quintana Roo.
 
 ## 7. Posibles ampliaciones futuras
 

@@ -2,6 +2,7 @@
    Los objetos de OpenLayers viven fuera del estado reactivo de Vue (son pesados);
    solo el estado que pinta la interfaz está en mapState. */
 import { reactive } from 'vue';
+import { BRAND, alpha } from '../lib/brand.js';
 import OLMap from 'ol/Map.js';
 import View from 'ol/View.js';
 import TileLayer from 'ol/layer/Tile.js';
@@ -110,22 +111,17 @@ export const removeLayer = layer => map?.removeLayer(layer);
 
 /* ---------------- estilos ---------------- */
 const styleCache = new Map();
-function rgba(hex, a) {
-  const h = String(hex).replace('#', '');
-  const n = parseInt(h.length === 3 ? h.replace(/./g, c => c + c) : h.slice(0, 6), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-}
 
 /* Convierte {color, weight, opacity, fillColor, fillOpacity} (el formato del prototipo) en un estilo de OpenLayers.
    El relleno nunca es totalmente transparente: así la entidad se puede identificar con un clic en su interior. */
-export function vectorStyle(o, pointColor = '#214c7e') {
+export function vectorStyle(o, pointColor = BRAND.navy700) {
   const key = [o.color, o.weight, o.opacity ?? 1, o.fillColor, o.fillOpacity, o.pointRadius ?? 5, pointColor].join('|');
   let s = styleCache.get(key);
   if (!s) {
     s = new Style({
-      stroke: new Stroke({ color: rgba(o.color, o.opacity ?? 1), width: o.weight }),
-      fill: new Fill({ color: rgba(o.fillColor || o.color, Math.max(o.fillOpacity ?? 0, 0.01)) }),
-      image: new CircleStyle({ radius: Math.max(2, Math.min(20, Number(o.pointRadius) || 5)), fill: new Fill({ color: pointColor }), stroke: new Stroke({ color: '#ffffff', width: 1.5 }) })
+      stroke: new Stroke({ color: alpha(o.color, o.opacity ?? 1), width: o.weight }),
+      fill: new Fill({ color: alpha(o.fillColor || o.color, Math.max(o.fillOpacity ?? 0, 0.01)) }),
+      image: new CircleStyle({ radius: Math.max(2, Math.min(20, Number(o.pointRadius) || 5)), fill: new Fill({ color: pointColor }), stroke: new Stroke({ color: BRAND.white, width: 1.5 }) })
     });
     styleCache.set(key, s);
   }
@@ -139,16 +135,16 @@ export function createVectorLayer({ id, zIndex, style, visible = true }) {
 }
 
 const highlightStyle = feature => feature.getGeometry()?.getType() === 'Point'
-  ? new Style({ image: new CircleStyle({ radius: 8, fill: new Fill({ color: '#d4a64c' }), stroke: new Stroke({ color: '#ffffff', width: 2 }) }) })
-  : new Style({ stroke: new Stroke({ color: '#d4a64c', width: 2.5 }) });
+  ? new Style({ image: new CircleStyle({ radius: 8, fill: new Fill({ color: BRAND.gold }), stroke: new Stroke({ color: BRAND.navy, width: 2 }) }) })
+  : [new Style({ stroke: new Stroke({ color: BRAND.navy, width: 5 }) }), new Style({ stroke: new Stroke({ color: BRAND.gold, width: 2.5 }) })];   // oro con contorno azul: se lee sobre cualquier fondo
 
 const measureStyle = feature => feature.get('vertex')
-  ? new Style({ image: new CircleStyle({ radius: 3.5, fill: new Fill({ color: '#ffffff' }), stroke: new Stroke({ color: '#0c1e35', width: 1.5 }) }) })
-  : new Style({ stroke: new Stroke({ color: '#0c1e35', width: 2.5, lineDash: [6, 5] }), fill: new Fill({ color: 'rgba(212,166,76,0.18)' }) });
+  ? new Style({ image: new CircleStyle({ radius: 3.5, fill: new Fill({ color: BRAND.white }), stroke: new Stroke({ color: BRAND.navy, width: 1.5 }) }) })
+  : new Style({ stroke: new Stroke({ color: BRAND.navy, width: 2.5, lineDash: [6, 5] }), fill: new Fill({ color: alpha(BRAND.gold, 0.18) }) });
 
-const gpsStyle = new Style({ image: new CircleStyle({ radius: 7, fill: new Fill({ color: '#d4a64c' }), stroke: new Stroke({ color: '#ffffff', width: 2 }) }) });
-const markerStyle = new Style({ image: new CircleStyle({ radius: 7, fill: new Fill({ color: '#d4a64c' }), stroke: new Stroke({ color: '#0c1e35', width: 2 }) }) });
-const locateStyle = new Style({ stroke: new Stroke({ color: '#214c7e', width: 1.5 }), fill: new Fill({ color: 'rgba(33,76,126,0.12)' }) });
+const gpsStyle = new Style({ image: new CircleStyle({ radius: 7, fill: new Fill({ color: BRAND.gold }), stroke: new Stroke({ color: BRAND.navy, width: 2 }) }) });
+const markerStyle = new Style({ image: new CircleStyle({ radius: 7, fill: new Fill({ color: BRAND.gold }), stroke: new Stroke({ color: BRAND.navy, width: 2 }) }) });
+const locateStyle = new Style({ stroke: new Stroke({ color: BRAND.navy700, width: 1.5 }), fill: new Fill({ color: alpha(BRAND.navy700, 0.12) }) });
 
 /* ---------------- utilidades ---------------- */
 export const bboxToExtent = ([south, north, west, east]) => transformExtent([west, south, east, north], 'EPSG:4326', 'EPSG:3857');

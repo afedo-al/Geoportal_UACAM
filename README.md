@@ -117,7 +117,7 @@ El mapa trae cinco capas de referencia para probar la consulta, la simbología y
 | `anp_federales_2020.geojson` | 675 KB | 129 KB | 28 206 |
 | `cuencas_qroo.geojson` | 361 KB | 60 KB | 17 517 |
 
-En las ANP, el campo `CAT_DECRET` tiene 23 variantes escritas de forma inconsistente; por eso la simbología usa `CAT_MANEJO`, que tiene seis valores limpios (RB, PN, APFF, APRN, MN y SANT).
+En las ANP, `CAT_DECRET` es la categoría con que se decretó cada área (21 nombres, muchos históricos, como «Zona Protectora Forestal Vedada»), y la simbología usa `CAT_MANEJO`, la categoría de manejo actual, con seis valores (RB, PN, APFF, APRN, MN y SANT). En `CAT_DECRET` se escribieron completas las abreviaturas del archivo original (PN, PMN, RB, APFF, MN y SANT) y se corrigió «Faunica»; quedan como en el original un valor vacío (Los Tuxtlas) y uno recortado por el límite del DBF (Cabo San Lucas).
 
 ### Cómo se prepararon
 

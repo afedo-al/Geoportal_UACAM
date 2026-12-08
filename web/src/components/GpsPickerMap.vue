@@ -15,6 +15,7 @@ import { defaults as defaultControls } from 'ol/control/defaults.js';
 import { fromLonLat, toLonLat, transformExtent } from 'ol/proj.js';
 import { addBaseTo } from '../stores/map.js';
 import { STATE_BOUNDS } from '../lib/geo.js';
+import { BRAND, alpha } from '../lib/brand.js';
 
 const props = defineProps({
   points: { type: Array, default: () => [] },
@@ -29,15 +30,15 @@ let map = null, pointsSrc = null, draftSrc = null, tip = null, tipEl = null;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const dur = ms => (reduce.matches ? 0 : ms);
 
-const pointStyle = new Style({ image: new CircleStyle({ radius: 6, fill: new Fill({ color: '#d4a64c' }), stroke: new Stroke({ color: '#ffffff', width: 2 }) }) });
+const pointStyle = new Style({ image: new CircleStyle({ radius: 6, fill: new Fill({ color: BRAND.gold }), stroke: new Stroke({ color: BRAND.navy, width: 2 }) }) });
 const selectedStyle = [
-  new Style({ image: new CircleStyle({ radius: 12, fill: new Fill({ color: 'rgba(212,166,76,0.22)' }), stroke: new Stroke({ color: '#0c1e35', width: 1.5 }) }) }),
-  new Style({ image: new CircleStyle({ radius: 7, fill: new Fill({ color: '#d4a64c' }), stroke: new Stroke({ color: '#ffffff', width: 2 }) }) })
+  new Style({ image: new CircleStyle({ radius: 12, fill: new Fill({ color: alpha(BRAND.gold, 0.25) }), stroke: new Stroke({ color: BRAND.navy, width: 1.5 }) }) }),
+  new Style({ image: new CircleStyle({ radius: 7, fill: new Fill({ color: BRAND.gold }), stroke: new Stroke({ color: BRAND.navy, width: 2 }) }) })
 ];
 /* Punto del formulario: anillo azul con centro blanco, distinto de los puntos ya guardados */
 const draftStyle = [
-  new Style({ image: new CircleStyle({ radius: 11, fill: new Fill({ color: 'rgba(33,76,126,0.16)' }), stroke: new Stroke({ color: '#214c7e', width: 2 }) }) }),
-  new Style({ image: new CircleStyle({ radius: 3, fill: new Fill({ color: '#214c7e' }) }) })
+  new Style({ image: new CircleStyle({ radius: 11, fill: new Fill({ color: alpha(BRAND.navy700, 0.16) }), stroke: new Stroke({ color: BRAND.navy700, width: 2 }) }) }),
+  new Style({ image: new CircleStyle({ radius: 3, fill: new Fill({ color: BRAND.navy700 }) }) })
 ];
 
 function drawPoints() {

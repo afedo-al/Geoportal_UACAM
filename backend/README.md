@@ -1,6 +1,6 @@
 # Servicio de publicación de DeltaMap-CEDESU
 
-API en Django que respalda la interfaz de `web/`. Las fases 0 a 2 son del plan original; C y D, del documento de arquitectura:
+API en Django que respalda la interfaz de `web/`. Las fases 0 a 2 son del plan original; C, D y E, del documento de arquitectura:
 
 | Fase | Qué incluye | Estado |
 |---|---|---|
@@ -9,7 +9,8 @@ API en Django que respalda la interfaz de `web/`. Las fases 0 a 2 son del plan o
 | 2 · Puntos de campo | Alta, edición y baja de puntos, importación por lote, fotografías | Hecha |
 | C · GeoDjango y PostGIS (documento de arquitectura) | La ubicación del punto es una geometría `Point` SRID 4326 con índice espacial; la API sigue enviando `lat` y `lon` | Hecha |
 | D · Cargas y procesamiento | Redis y Celery; recepción en cuarentena con Django REST Framework, ClamAV, verificación del contenido, lectura y conversión a WGS 84 con GDAL/OGR, entidades en PostGIS, reporte por capa y vista previa | Hecha |
-| E a G | Revisión y publicación (cambios de estado, `/capas`), teselas MVT con Martin, despliegue y aceptación | Pendientes |
+| E · Revisión y publicación | Cambios de estado solo por la administración, publicación atómica que archiva la versión anterior, eliminación de archivadas, `/capas` con filtro por acceso, geometría completa y simbología guardada | Hecha |
+| F y G | Teselas MVT con Martin, despliegue y aceptación | Pendientes |
 
 ## Requisitos
 

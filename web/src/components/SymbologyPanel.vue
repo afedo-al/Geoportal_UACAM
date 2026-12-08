@@ -252,7 +252,7 @@ function closeOnEsc(ev, which) { if (ev.key === 'Escape') which.value = false; }
           <!-- Lo que no cabe: así la tabla cuadra con el mapa -->
           <tr v-if="model.omitidas" class="symb-otros">
             <td></td>
-            <td><span class="symb-swatch" style="background: transparent; border-color: #c2cbd5" aria-hidden="true"></span></td>
+            <td><span class="symb-swatch" style="background: transparent; border-color: var(--line-strong)" aria-hidden="true"></span></td>
             <td>Otros {{ model.omitidas.toLocaleString('es-MX') }} valores <span class="symb-rule">solo contorno</span></td>
             <td class="num">{{ model.omitidasEntidades.toLocaleString('es-MX') }}</td>
           </tr>
