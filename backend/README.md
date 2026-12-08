@@ -45,6 +45,14 @@ docker compose run --rm api python manage.py migrate
 docker compose run --rm api python manage.py crear_usuario maria --rol admin --nombre "María López"
 ```
 
+Con `--generar` el comando crea una contraseña aleatoria fuerte (20 caracteres, unos 113 bits) y la muestra una sola
+vez; con `--salida cuenta-servidor.txt` la escribe en ese archivo (permisos `0600`, nunca sobrescribe; git ignora
+`cuenta-*.txt`) en vez de mostrarla. Guárdala en un gestor de contraseñas y borra el archivo:
+
+```bash
+docker compose run --rm api python manage.py crear_usuario admin.deltamap --rol admin --nombre "Administración DeltaMap-CEDESU" --cargo "Administración del geoportal" --generar --salida cuenta-servidor.txt
+```
+
 ```bash
 docker compose run --rm api python manage.py test
 ```
@@ -97,7 +105,7 @@ GEOPORTAL_DEBUG=1 .venv/Scripts/python manage.py migrate
 GEOPORTAL_DEBUG=1 .venv/Scripts/python manage.py crear_usuario maria --rol admin --nombre "María López" --cargo "Coordinación"
 ```
 
-La contraseña se pide por teclado (dos veces) y debe tener al menos 12 caracteres. Nunca se pasa como argumento.
+La contraseña se pide por teclado (dos veces) y debe tener al menos 12 caracteres, o se genera con `--generar`. Nunca se pasa como argumento.
 
 ```bash
 GEOPORTAL_DEBUG=1 .venv/Scripts/python manage.py runserver 127.0.0.1:8000
@@ -123,14 +131,14 @@ En Git Bash para Windows antepón `MSYS_NO_PATHCONV=1` a ese último comando: si
 .venv/Scripts/python manage.py test
 ```
 
-Son 139 pruebas. Cubren:
+Son 142 pruebas. Cubren:
 
 | Área | Qué se prueba |
 |---|---|
 | Núcleo | Salud, errores en JSON, cabecera `X-Requested-With`, CSRF, bitácora que no se edita ni se borra, arranque que exige clave y hosts. |
 | Sesiones | Entrar con usuario o correo, mismo mensaje para usuario inexistente y contraseña errónea, cuentas sin perfil o inactivas, cambio de clave de sesión al entrar, cookie `HttpOnly`, caducidad absoluta, salida. |
 | Bloqueo | Cinco fallos bloquean la cuenta aunque luego la contraseña sea correcta; no afecta a otras cuentas; cuenta igual con usuario o correo; termina con el tiempo; bloqueo por dirección. |
-| Cuentas | Comando `crear_usuario`: rol, contraseña débil, usuario o correo repetidos. |
+| Cuentas | Comando `crear_usuario`: rol, contraseña débil, usuario o correo repetidos, contraseña generada (formato y archivo `0600` que nunca se sobrescribe). |
 | Puntos | Acceso solo con sesión, ids del servidor, valores por omisión, validación de coordenadas, altitud, fecha, hora y textos, edición parcial, permisos por autor o administración, lote de todo o nada. |
 | Tareas | La tarea de prueba se ejecuta; solo JSON (nunca pickle); sin Redis corren en el proceso y con Redis van al worker; Redis responde; el chequeo de despliegue avisa sin Redis; una URL de Redis inválida impide arrancar. |
 | Cargas: recepción | Sesión y cabecera, errores en JSON, respuesta del contrato, cuarentena con permisos `0700`/`0600`, ficha incompleta o con valores fuera de lista, nombres peligrosos (rutas, doble extensión, caracteres de dirección), combinaciones de archivos, huella SHA-256, límite de tamaño, versiones y capa nueva, quién ve cada carga, totales, filtro y vista previa. |
