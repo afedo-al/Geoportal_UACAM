@@ -2,9 +2,8 @@
 
 Este documento fija lo que `web/src/` usa, para que el servicio de `backend/` se construya contra el mismo
 contrato. **Ya implementado:** `/salud`, `/sesion`, `/demo`, `/puntos` con lote y fotografías y, de `/cargas`, la
-recepción, la lista, el detalle y la vista previa (fase D); su referencia exacta está en
-[backend/README.md](../backend/README.md#api-implementada). **Pendiente (fase E):** `POST /cargas/:id/estado`,
-`DELETE /cargas/:id` y `/capas`. **El navegador nunca es la barrera: el servidor repite
+recepción, la lista, el detalle y la vista previa (fase D), y los cambios de estado, la eliminación de archivadas y
+`/capas` (fase E); su referencia exacta está en [backend/README.md](../backend/README.md#api-implementada). **El navegador nunca es la barrera: el servidor repite
 todas las validaciones y comprueba el rol en cada petición.**
 
 Base: `VITE_API_BASE` (mismo origen o HTTPS). Cabeceras: `X-Requested-With: GeoportalCEDESU` y `X-CSRFToken`.
@@ -68,5 +67,5 @@ Importación de Excel: columnas `Name, X, Y, Autor`; X e Y en grados WGS 84 o en
 
 ## Pendiente del lado del cliente al conectar el servidor
 
-- `lib/review-demo.js` es solo el flujo local de desarrollo: al haber API no se usa. Conviene excluirlo del build de producción cuando se conecte el servidor.
+- `lib/review-demo.js` es solo el flujo local de desarrollo. Se carga con `lib/local-review.js`, y el build con `VITE_API_BASE` lo deja fuera.
 - Las fichas editadas de las capas de referencia se guardan en el navegador; con servidor pasan a persistirse allí.

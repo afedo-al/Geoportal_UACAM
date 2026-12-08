@@ -11,7 +11,7 @@ import { session } from '../stores/session.js';
 import { showToast, confirmAction } from '../stores/ui.js';
 import { loadPublished } from '../stores/layers.js';
 import { api, hasApi, ApiError } from '../lib/api.js';
-import { reviewDemo } from '../lib/review-demo.js';
+import { loadReviewDemo } from '../lib/local-review.js';
 import { FIELD_LABELS } from '../lib/study-fields.js';
 
 const FILTERS = [
@@ -48,6 +48,7 @@ const nota = ref('');
 const busy = ref(false);
 const isAdmin = computed(() => session.admin?.rol === 'admin');
 const demoMode = !hasApi();   // sin servidor: flujo local de esta pestaña (solo se llega con la cuenta de demostración)
+let reviewDemo = null;        // se carga solo en modo local; el build con servidor no lo incluye
 const available = computed(() => true);
 
 const errorText = err => (err instanceof ApiError ? err.detalle : 'No se pudo conectar con el servidor.');
@@ -65,6 +66,7 @@ async function loadList() {
     finally { loading.value = false; }
     return;
   }
+  reviewDemo ||= await loadReviewDemo();
   const body = reviewDemo.list(filter.value);
   list.value = body.cargas || [];
   totals.value = body.totales || {};
@@ -101,7 +103,7 @@ async function transition(estado) {
 
   let confirmText = a.confirm;
   if (estado === 'publicada') {
-    const conflict = demoMode ? reviewDemo.findPublished(d.layerKey || d.titulo, d.id) : null;
+    const conflict = publishedConflict.value;
     if (conflict) {
       confirmText = `Ya existe una versión publicada de esta capa («${conflict.titulo}»). Al publicar esta versión, la anterior se archivará automáticamente y quedará en Archivadas para consulta o eliminación.`;
     }
@@ -150,10 +152,8 @@ async function deleteLayer(id) {
 
 const publishedConflict = computed(() => {
   if (!detail.value || ['publicada', 'archivada'].includes(detail.value.estado)) return null;
-  if (demoMode) {
-    return reviewDemo.findPublished(detail.value.layerKey || detail.value.titulo, detail.value.id);
-  }
-  return null;
+  if (demoMode) return reviewDemo?.findPublished(detail.value.layerKey || detail.value.titulo, detail.value.id) || null;
+  return detail.value.publicadaVigente || null;   // el servidor dice qué versión publicada se archivaría
 });
 
 const studyRows = computed(() => {

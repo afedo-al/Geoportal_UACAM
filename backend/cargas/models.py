@@ -25,6 +25,16 @@ ESTADOS = [
 ]
 TEXTO_ESTADO = dict(ESTADOS)
 
+# Cambios de estado que hace la administración (pantalla Revisión). «recibida» solo la mueve el worker.
+TRANSICIONES = {
+    EN_REVISION: [APROBADA, REQUIERE_CORRECCION, ARCHIVADA],
+    APROBADA: [PUBLICADA, REQUIERE_CORRECCION, ARCHIVADA],
+    REQUIERE_CORRECCION: [EN_REVISION, ARCHIVADA],
+    PUBLICADA: [ARCHIVADA],
+    ARCHIVADA: [EN_REVISION],
+}
+CON_NOTA = {REQUIERE_CORRECCION, ARCHIVADA}            # devolver o archivar exige el motivo
+
 
 def nuevo_id():
     return f'C-{secrets.token_hex(6)}'
@@ -47,7 +57,10 @@ class Carga(models.Model):
     atributos = models.JSONField(default=list)                        # nombres de campo
     bbox = models.PolygonField(srid=4326, null=True, blank=True)
     revision = models.JSONField(default=list)                         # [[nivel, título, detalle], ...]
-    nota = models.CharField(max_length=1000, blank=True)
+    nota = models.CharField(max_length=2000, blank=True)
+    revisor = models.CharField(max_length=150, blank=True)                 # último cambio de estado por la administración
+    publicada = models.DateTimeField(null=True, blank=True)               # cuándo se publicó esta versión
+    simbologia = models.JSONField(null=True, blank=True)                  # estilo guardado desde el panel de simbología
     reemplaza = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
     creado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
     creada = models.DateTimeField(auto_now_add=True, db_index=True)
@@ -55,7 +68,11 @@ class Carga(models.Model):
 
     class Meta:
         ordering = ['-creada', '-id']
-        constraints = [models.UniqueConstraint(fields=['layer_key', 'version'], name='carga_version_unica')]
+        constraints = [
+            models.UniqueConstraint(fields=['layer_key', 'version'], name='carga_version_unica'),
+            # Una sola versión publicada por capa: dos publicaciones a la vez no pueden dejar dos en el mapa
+            models.UniqueConstraint(fields=['layer_key'], condition=models.Q(estado='publicada'), name='carga_una_publicada'),
+        ]
 
     @property
     def estado_texto(self):

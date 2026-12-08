@@ -72,3 +72,11 @@ class ConSesion(permissions.BasePermission):
 
 def es_admin(request):
     return getattr(request, 'rol', None) == ADMIN
+
+
+class SesionOpcional(permissions.BasePermission):
+    """Para lo que también se ve sin sesión (las capas publicadas): deja `request.rol` si hay cuenta con perfil."""
+
+    def has_permission(self, request, view):
+        request.rol = rol_de(request.user) if request.user and request.user.is_authenticated else None
+        return True

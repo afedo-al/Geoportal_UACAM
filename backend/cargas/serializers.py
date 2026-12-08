@@ -6,7 +6,7 @@ from rest_framework import serializers
 from nucleo.http import ErrorApi
 
 from .estudio import layer_key, validar_estudio
-from .models import TEXTO_ESTADO
+from .models import ARCHIVADA, PUBLICADA, TEXTO_ESTADO, TRANSICIONES, Carga
 
 SHA256 = r'^[0-9a-f]{64}$'
 
@@ -59,7 +59,12 @@ def _bbox(carga):
     return [round(sur, 6), round(norte, 6), round(oeste, 6), round(este, 6)]
 
 
-def resumen(carga):
+def _fecha(valor):
+    return valor.isoformat() if valor else None
+
+
+def resumen(carga, admin=False):
+    """`transiciones`: los cambios de estado que puede hacer quien pide (solo la administración tiene alguno)."""
     return {
         'id': carga.id, 'layerKey': carga.layer_key, 'version': carga.version, 'titulo': carga.titulo, 'capa': carga.titulo,
         'formato': carga.formato, 'estado': carga.estado, 'estadoTexto': carga.estado_texto,
@@ -68,16 +73,20 @@ def resumen(carga):
         'creada': carga.creada.isoformat(), 'actualizada': carga.actualizada.isoformat(),
         'entidades': carga.entidades, 'tieneGeometria': carga.entidades > 0,
         'crs': carga.crs_origen, 'bbox': _bbox(carga),
-        'revisor': '', 'publicada': None,
-        'transiciones': [],               # cambios de estado por la administración: fase E
+        'revisor': carga.revisor, 'publicada': _fecha(carga.publicada),
+        'transiciones': list(TRANSICIONES.get(carga.estado, [])) if admin else [],
     }
 
 
-def detalle(carga):
-    datos = resumen(carga)
+def detalle(carga, admin=False):
+    datos = resumen(carga, admin)
+    vigente = None
+    if carga.estado not in (PUBLICADA, ARCHIVADA):
+        vigente = Carga.objects.filter(layer_key=carga.layer_key, estado=PUBLICADA).exclude(pk=carga.pk).values('id', 'titulo', 'version').first()
     datos.update({
         'estudio': carga.estudio, 'revision': carga.revision, 'nota': carga.nota,
         'geometrias': carga.geometrias, 'atributos': carga.atributos,
+        'publicadaVigente': vigente,      # versión que se archivará si se publica esta
         'reemplazaId': carga.reemplaza_id, 'reemplazaTitulo': carga.reemplaza.titulo if carga.reemplaza_id else None,
         'archivos': [{'nombre': a.nombre, 'tam': a.tam, 'sha256': a.sha256, 'antivirus': a.antivirus} for a in carga.archivos.all()],
         'historial': [{'accion': e.accion, 'fecha': e.fecha.isoformat(), 'usuario': e.usuario, 'detalle': e.detalle}
@@ -89,3 +98,14 @@ def detalle(carga):
 def respuesta_alta(carga):
     return {'id': carga.id, 'estado': carga.estado, 'estadoTexto': TEXTO_ESTADO[carga.estado], 'revision': carga.revision,
             'layerKey': carga.layer_key, 'version': carga.version}
+
+
+def capa(carga, versiones):
+    """Una capa publicada, como la pide el mapa (docs/api-contrato.md, «Capas publicadas»)."""
+    return {
+        'id': carga.id, 'nombre': carga.titulo, 'entidades': carga.entidades, 'publicada': _fecha(carga.publicada),
+        'actualizada': carga.actualizada.isoformat(), 'estudio': carga.estudio, 'crs': carga.crs_origen, 'bbox': _bbox(carga),
+        'formato': carga.formato, 'layerKey': carga.layer_key, 'version': carga.version, 'simbologia': carga.simbologia,
+        'versiones': [{'id': v.id, 'version': v.version, 'estado': v.estado, 'estadoTexto': v.estado_texto,
+                       'fecha': _fecha(v.publicada) or v.actualizada.isoformat()} for v in versiones],
+    }

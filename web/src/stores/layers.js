@@ -13,6 +13,7 @@ import { mapHooks, createVectorLayer, vectorStyle, addLayer, removeLayer, flyToE
 import { ui, showToast, startTask, setDock, confirmAction } from './ui.js';
 import { session, onSessionStart, onSessionEnd } from './session.js';
 import { api, apiHref, hasApi } from '../lib/api.js';
+import { loadReviewDemo } from '../lib/local-review.js';
 import { onStudyChange, onStudyDeleted, metaFromStudy, studyEntry } from './studies.js';
 import { router } from '../router.js';
 
@@ -309,7 +310,7 @@ async function syncPublished() {
     catch { return; }   // sin servidor: el mapa sigue con los datos de prueba
   } else {
     try {
-      const { reviewDemo } = await import('../lib/review-demo.js');
+      const reviewDemo = await loadReviewDemo();
       list = (reviewDemo.publishedList() || []).map(c => ({
         id: c.id,
         nombre: c.titulo,
@@ -449,7 +450,7 @@ export function loadDataset(id) {
     try {
       let gj;
       if (e.remote && !hasApi()) {
-        const { reviewDemo } = await import('../lib/review-demo.js');
+        const reviewDemo = await loadReviewDemo();
         gj = await reviewDemo.geometry(id.replace(/^pub:/, ''));
         if (!gj) throw new Error('No se encontró la geometría en el flujo de publicación.');
       } else {
@@ -549,8 +550,9 @@ export async function resetLayerStyle(id) {
   const all = store.get(STYLE_KEY, {});
   if (all && typeof all === 'object' && id in all) { delete all[id]; store.set(STYLE_KEY, all); }
   e.olLayer.setStyle(styleFnOf(e));
-  if (e.remote && hasApi()) {
-    try { await api(`/capas/${encodeURIComponent(id.slice(4))}/estilo`, { method: 'PUT', json: { simbologia: null } }); } catch { /* la fase E lo atenderá */ }
+  if (e.remote && hasApi() && session.admin?.rol === 'admin') {
+    try { await api(`/capas/${encodeURIComponent(id.slice(4))}/estilo`, { method: 'PUT', json: { simbologia: null } }); }
+    catch (err) { showToast('error', 'Restablecida solo en este navegador', err.detalle || err.message); return false; }
   }
   showToast('success', 'Simbología original restablecida', 'La capa vuelve a dibujarse como fue publicada.');
   return true;
@@ -564,15 +566,16 @@ export async function saveLayerStyle(id, values) {
   e.sym = legendSym(e, config);
   persistStyle(id, config);
   e.olLayer.setStyle(styleFnOf(e));
-  if (e.remote && hasApi()) {
+  const shared = e.remote && hasApi() && session.admin?.rol === 'admin';   // solo la administración cambia el estilo para todos
+  if (shared) {
     try {
       await api(`/capas/${encodeURIComponent(id.slice(4))}/estilo`, { method: 'PUT', json: { simbologia: config } });
     } catch (err) {
-      showToast('error', 'Estilo guardado solo localmente', err.message);
+      showToast('error', 'Estilo guardado solo en este navegador', err.detalle || err.message);
       return false;
     }
   }
-  showToast('success', 'Simbología actualizada', e.remote ? 'El estilo quedó guardado para la capa publicada.' : 'Se conservará en este navegador.');
+  showToast('success', 'Simbología actualizada', shared ? 'El estilo quedó guardado para la capa publicada.' : 'Se conservará en este navegador.');
   return true;
 }
 

@@ -61,7 +61,7 @@ Lo que pide el RPT-003 (secciones 8 y 12) y en qué estado está:
 | Antivirus (ClamAV por TCP) antes de abrir los archivos; lo infectado se borra | Hecho (fase D) |
 | Conversión con GDAL/OGR (GDAL 3.9 o superior) en un worker de Celery, con mensajes solo en JSON y límite de tiempo | Hecho (fase D) |
 | Aislar el worker de la red (que solo alcance PostgreSQL, Redis y clamd) | Pendiente (fase G, despliegue) |
-| Estados de la carga con publicación atómica y versiones | Pendiente (fase E) |
+| Estados de la carga con publicación atómica y versiones; solo la administración los cambia; sin sesión solo se sirven capas «Pública» | Hecho (fase E) |
 | Cuentas personales con segundo factor | Pendiente (fase G) |
 
 La validación del navegador descrita arriba no sustituye a ninguno de estos controles: el servidor la repite completa.

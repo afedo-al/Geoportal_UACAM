@@ -35,7 +35,7 @@ Lo que lo distingue:
 | Sesiones, roles, bitácora y puntos de campo con fotografías | Hecho (fases 0 a 2) |
 | GeoDjango y PostGIS | Hecho (fase C) |
 | Cargas: cuarentena, Redis y Celery, ClamAV, GDAL/OGR y Django REST Framework | Hecho (fase D) |
-| Revisión por la administración, publicación y `/capas` | Pendiente (fase E) |
+| Revisión por la administración, publicación y `/capas` | Hecho (fase E) |
 | Teselas vectoriales con Martin | Pendiente (fase F) |
 | Despliegue real, respaldos, monitoreo y segundo factor | Pendiente (fase G) |
 
@@ -95,7 +95,7 @@ Detalle en [Limitaciones y hoja de ruta](#limitaciones-y-hoja-de-ruta).
 **Revisión** (`#/revision`, con sesión)
 - Lista de cargas con totales por estado, detalle con el reporte de la revisión automática, archivos, historial y vista previa.
 - Estados: recibida, en revisión, requiere corrección, aprobada, publicada y archivada, con nota obligatoria al devolver o archivar.
-- Al publicar una nueva versión se archiva la anterior de la misma capa; solo las archivadas se pueden eliminar. Aprobar, publicar y archivar en el servidor es la fase E; mientras tanto ese flujo solo funciona en el modo local de desarrollo.
+- Al publicar una nueva versión se archiva la anterior de la misma capa; solo las archivadas se pueden eliminar. Sin sesión, el mapa solo muestra las capas publicadas con acceso «Pública»; las «Interna» requieren iniciar sesión. Sin servidor configurado, el mismo flujo funciona en modo local dentro de la pestaña (solo en desarrollo: el build con `VITE_API_BASE` no lo incluye).
 
 ## Capas de referencia
 
@@ -176,7 +176,7 @@ flowchart LR
   subgraph SRV["Servicio de publicación (Django + DRF)"]
     API["Sesiones, roles y puntos de campo"]
     CARGAS["Cargas: cuarentena y estado"]
-    PEND["Publicación y /capas (fase E)"]
+    PUB["Revisión, publicación y /capas"]
   end
   REDIS[("Redis: cola de tareas")]
   WORKER["Worker Celery: ClamAV, contenido y GDAL"]
@@ -188,9 +188,11 @@ flowchart LR
   NAV -->|"HTTPS"| NGINX
   NGINX -->|"/api"| API
   NGINX -->|"/api/cargas"| CARGAS
+  NGINX -->|"/api/capas"| PUB
   API --> DB
   API --> DATOS
   CARGAS --> DB
+  PUB --> DB
   CARGAS --> DATOS
   CARGAS -->|"tareas"| REDIS
   REDIS --> WORKER
@@ -439,7 +441,7 @@ El geoportal no tiene registro público: las cuentas se crean y se gestionan sol
 
 | Rol | Puede |
 |---|---|
-| `admin` | Todo lo de investigación, más ver todas las cargas, modificar o borrar cualquier punto de campo y, en la fase E, aprobar, publicar y archivar capas. |
+| `admin` | Todo lo de investigación, más ver todas las cargas, modificar o borrar cualquier punto de campo aprobar, publicar, archivar y eliminar capas archivadas, y guardar la simbología de una capa publicada para todos. |
 | `investigador` | Iniciar sesión, enviar cargas y ver las propias, y registrar puntos de campo (modifica o borra solo los suyos). |
 
 ### Política de contraseñas
@@ -611,22 +613,24 @@ Todas las rutas cuelgan de `/api` (`VITE_API_BASE`). La columna **Estado** indic
 | GET | `/cargas?estado=` | Cargas con totales por estado (la administración ve todas; quien investiga, las suyas). | Hecho |
 | GET | `/cargas/<id>` | Detalle: ficha, reporte de revisión, archivos, historial, extensión y sistema de referencia. | Hecho |
 | GET | `/cargas/<id>/geojson` | Vista previa simplificada. | Hecho |
-| POST | `/cargas/<id>/estado` | Cambia el estado (`estado`, `nota`). | Pendiente (fase E) |
-| DELETE | `/cargas/<id>` | Elimina una carga archivada. | Pendiente (fase E) |
-| GET | `/capas` | Capas publicadas con su ficha, filtradas por acceso. | Pendiente (fase E) |
-| GET | `/capas/<id>.geojson` | Geometría de una capa publicada. | Pendiente (fase E) |
-| PUT | `/capas/<id>/estilo` | Guarda la simbología de una capa (`{ "simbologia": {...} }`). | Pendiente (fase E) |
+| POST | `/cargas/<id>/estado` | Cambia el estado (`estado`, `nota`); solo la administración. | Hecho |
+| DELETE | `/cargas/<id>` | Elimina una carga archivada; solo la administración. | Hecho |
+| GET | `/capas` | Capas publicadas con su ficha, filtradas por acceso (sin sesión, solo las «Pública»). | Hecho |
+| GET | `/capas/<id>.geojson` | Geometría completa de una capa publicada. | Hecho |
+| PUT | `/capas/<id>/estilo` | Guarda la simbología de una capa (`{ "simbologia": {...} }`, `null` = la original); solo la administración. | Hecho |
 
 Estados de una carga:
 
 | Desde | Hacia | Quién |
 |---|---|---|
 | recibida | en revisión, requiere corrección | Revisión automática (worker) |
-| en revisión | aprobada, requiere corrección, archivada | Administración (fase E) |
-| aprobada | publicada, requiere corrección, archivada | Administración (fase E) |
-| requiere corrección | en revisión, archivada | Administración (fase E) |
-| publicada | archivada | Administración (fase E) |
-| archivada | en revisión | Administración (fase E) |
+| en revisión | aprobada, requiere corrección, archivada | Administración |
+| aprobada | publicada, requiere corrección, archivada | Administración |
+| requiere corrección | en revisión, archivada | Administración |
+| publicada | archivada | Administración |
+| archivada | en revisión | Administración |
+
+Devolver o archivar exige una nota. Al publicar, la versión publicada anterior de la misma capa se archiva en la misma transacción, y la base garantiza que nunca haya dos publicadas. Solo se aprueba o publica una carga con entidades, y solo se eliminan las archivadas.
 
 ## Modelo de datos
 
@@ -716,7 +720,7 @@ Servicio de publicación, desde `backend/` con Docker:
 docker compose run --rm api python manage.py test
 ```
 
-Son 130 pruebas: sesiones, bloqueo por intentos, roles, CSRF, bitácora, puntos, lotes, fotografías, geometría PostGIS, tareas con Redis, cargas (formatos, rechazos y conversión con GDAL) y antivirus ([detalle](backend/README.md#pruebas)). Con el ClamAV de Compose corre además la detección real de la firma de prueba EICAR.
+Son 139 pruebas: sesiones, bloqueo por intentos, roles, CSRF, bitácora, puntos, lotes, fotografías, geometría PostGIS, tareas con Redis, cargas (formatos, rechazos y conversión con GDAL), publicación y `/capas`, y antivirus ([detalle](backend/README.md#pruebas)). Con el ClamAV de Compose corre además la detección real de la firma de prueba EICAR.
 
 La integración continua ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre en cada push y pull request a `main`: `npm run verify` para la interfaz, y para el servicio las migraciones, las pruebas y `check --deploy` dentro de `python:3.12-slim-trixie` (GDAL 3.10) con PostGIS 16 y Redis 7.4. Allí el antivirus se prueba con un clamd falso que habla el mismo protocolo.
 
@@ -776,8 +780,8 @@ No hay pruebas automatizadas de las vistas de la interfaz ni de integración con
 
 Limitaciones actuales:
 
-- **El servidor recibe y revisa las cargas, pero aún no las publica.** Faltan los cambios de estado por la administración, las capas publicadas y el filtro por acceso (fase E). Mientras tanto, la revisión y la publicación solo funcionan en el modo local de desarrollo, dentro de la pestaña.
-- **Las ediciones del catálogo y la simbología se guardan solo en el navegador.**
+- **Las capas publicadas se sirven como GeoJSON completo.** Una capa con cientos de miles de entidades tardará en descargarse; las teselas de Martin lo resuelven (fase F).
+- **Las fichas editadas de las capas de referencia se guardan solo en el navegador.** La simbología de una capa publicada sí se guarda en el servidor cuando la cambia la administración.
 - **Sin segundo factor de acceso.** La interfaz lo admite, pero el servicio todavía no lo pide.
 - **No probado en un servidor real:** gunicorn, el worker y ClamAV como servicios del sistema, PostgreSQL con PostGIS fuera de Docker y el despliegue con TLS. Todo se probó en local con Docker Compose y en la integración continua.
 - **El worker no está aislado de la red;** se hará en el despliegue (fase G).
@@ -787,13 +791,12 @@ Limitaciones actuales:
 - La vista previa de GeoTIFF llegará al publicar rásteres.
 - No hay pruebas automatizadas de las vistas de la interfaz ni de integración con navegador.
 
-Hoja de ruta según el documento de arquitectura ([docs/pendientes-y-plan-arquitectura.pdf](docs/pendientes-y-plan-arquitectura.pdf)). Hechas: fases 0 a 2, 1 (mapa base sin límites), C (GeoDjango y PostGIS) y D (cargas con Redis, Celery, ClamAV, GDAL y DRF).
+Hoja de ruta según el documento de arquitectura ([docs/pendientes-y-plan-arquitectura.pdf](docs/pendientes-y-plan-arquitectura.pdf)). Hechas: fases 0 a 2, 1 (mapa base sin límites), C (GeoDjango y PostGIS), D (cargas con Redis, Celery, ClamAV, GDAL y DRF) y E (revisión y publicación).
 
-1. **Fase E · Revisión y publicación:** transiciones por rol, publicación atómica que archiva la versión anterior, `/capas` con filtro por acceso y eliminación de archivadas; conectar la pantalla Revisión y retirar el modo local del build.
-2. **Fase F · Teselas MVT con Martin:** solo de datos publicados, por escala, con caché en nginx.
-3. **Fase G · Operación y entrega:** TLS, respaldos, monitoreo, segundo factor, guía de operación y pruebas de aceptación con el CEDESU.
-4. **Fases A y B · Medición y renderizado** con capas pesadas reales del CEDESU (no dependen del servidor).
-5. Definir la licencia del proyecto y documentar la procedencia de las capas de referencia.
+1. **Fase F · Teselas MVT con Martin:** solo de datos publicados, por escala, con caché en nginx.
+2. **Fase G · Operación y entrega:** TLS, respaldos, monitoreo, segundo factor, guía de operación y pruebas de aceptación con el CEDESU.
+3. **Fases A y B · Medición y renderizado** con capas pesadas reales del CEDESU (no dependen del servidor).
+4. Definir la licencia del proyecto y documentar la procedencia de las capas de referencia.
 
 Fuera de alcance en esta etapa: análisis especializados sobre los mapas, registro de recorridos y conexión con sistemas de otras instituciones.
 
