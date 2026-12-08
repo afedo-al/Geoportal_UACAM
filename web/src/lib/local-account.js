@@ -43,7 +43,7 @@ export function leerCuenta(env = import.meta.env || {}) {
     usuario,
     correo: String(env.VITE_CUENTA_CORREO || '').trim().toLowerCase(),
     nombre: String(env.VITE_CUENTA_NOMBRE || '').trim() || 'Administración DeltaMap-CEDESU',
-    cargo: String(env.VITE_CUENTA_CARGO || '').trim() || 'Administración del geoportal',
+    cargo: String(env.VITE_CUENTA_CARGO || '').trim() || 'Administración del visualizador cartográfico',
     rol: 'admin',
     huella
   });

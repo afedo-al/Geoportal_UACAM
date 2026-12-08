@@ -38,7 +38,7 @@ if (!/^[a-z0-9._-]{3,40}$/.test(usuario)) throw new Error('El usuario admite de 
 const correo = (o.correo || '').trim().toLowerCase();
 if (correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) throw new Error('El correo no es válido.');
 const nombre = o.nombre || 'Administración DeltaMap-CEDESU';
-const cargo = o.cargo || 'Administración del geoportal';
+const cargo = o.cargo || 'Administración del visualizador cartográfico';
 
 const clave = generar();
 const huella = await huellaClave(clave);

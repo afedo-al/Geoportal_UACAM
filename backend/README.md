@@ -50,7 +50,7 @@ vez; con `--salida cuenta-servidor.txt` la escribe en ese archivo (permisos `060
 `cuenta-*.txt`) en vez de mostrarla. Guárdala en un gestor de contraseñas y borra el archivo:
 
 ```bash
-docker compose run --rm api python manage.py crear_usuario admin.deltamap --rol admin --nombre "Administración DeltaMap-CEDESU" --cargo "Administración del geoportal" --generar --salida cuenta-servidor.txt
+docker compose run --rm api python manage.py crear_usuario admin.deltamap --rol admin --nombre "Administración DeltaMap-CEDESU" --cargo "Administración del visualizador cartográfico" --generar --salida cuenta-servidor.txt
 ```
 
 ```bash
