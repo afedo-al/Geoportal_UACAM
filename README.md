@@ -243,7 +243,7 @@ npm ci
 npm run dev
 ```
 
-La aplicación queda en `http://127.0.0.1:5174`. Sin servidor existe una cuenta de demostración que se valida en el navegador (sus datos aparecen en el diálogo «Iniciar sesión») y la revisión funciona en modo local, solo en la pestaña. No protege nada y no está en el build de producción.
+La aplicación queda en `http://127.0.0.1:5174`. Sin servidor se entra con la cuenta local de administración: créala una vez con `npm run cuenta` (en `web/`), que genera la contraseña y guarda solo su huella cifrada en `web/.env.local`. La revisión funciona en modo local, solo en la pestaña. Esa cuenta no está en el build de producción.
 
 Para ver el fondo «Sin límites», crea `web/.env.local` (no se sube a Git) con la clave y el estilo de MapTiler; sin ellos el mapa usa «Satélite»:
 
@@ -431,7 +431,7 @@ docker compose down
 | `failed to connect to the docker API … dockerDesktopLinuxEngine` | Docker Desktop no está en marcha. | Repite el paso 1 y espera a *Engine running*. |
 | `port is already allocated` o `Port 5174 is in use` | Otro proceso usa el puerto (8000, 5433 o 5174). | Cierra la otra instancia; `Get-NetTCPConnection -LocalPort 5174` muestra qué proceso lo ocupa. |
 | `clamav` en *starting* y las cargas se quedan en «Recibida» | ClamAV sigue descargando sus firmas. | Espera unos minutos; `docker compose logs -f clamav` muestra el avance. El worker reintenta solo. |
-| El diálogo de acceso ofrece la cuenta de demostración | La interfaz arrancó sin `VITE_API_BASE`. | Detén Vite y repite el paso 6 con las dos variables. |
+| El diálogo de acceso dice «Modo local sin servidor» | La interfaz arrancó sin `VITE_API_BASE`. | Detén Vite y repite el paso 6 con las dos variables. |
 | El mapa abre en «Satélite» con un aviso de MapTiler | Falta `web/.env.local`, o la clave no admite el origen. | Revisa el archivo y los orígenes permitidos de la clave en MapTiler. |
 | Un cambio en `web/.env.local` no se refleja | Vite lee ese archivo solo al arrancar. | Reinicia `npm run dev` y recarga con **Ctrl + Shift + R**. |
 
@@ -503,7 +503,8 @@ En producción, los mismos comandos se ejecutan sin el prefijo de Docker, con el
 | `GEOPORTAL_API` | `npm run dev` y `npm run preview` | Dirección a la que Vite redirige `/api` (en desarrollo, `http://127.0.0.1:8000`). Es una variable del sistema, no de `.env.local`. | Sin definir: sin proxy. |
 | `VITE_MAPTILER_KEY` | Al compilar y en `npm run dev` | Clave de MapTiler para el fondo «Sin límites». Viaja en el navegador: restríngela en MapTiler a los dominios autorizados. | Sin definir: el mapa usa «Satélite». |
 | `VITE_MAP_STYLE_ID` | Igual que la anterior | ID del mapa de MapTiler («DeltaMap calles sin límites»). | Sin definir: el mapa usa «Satélite». |
-| `VITE_DEMO_LOCAL` | Al compilar | Con valor `1` y sin `VITE_API_BASE`, incluye la cuenta de demostración en el build. Solo para pruebas internas. | Sin definir: la cuenta solo existe en `npm run dev`. |
+| `VITE_DEMO_LOCAL` | Al compilar | Con valor `1` y sin `VITE_API_BASE`, incluye la cuenta local (solo su huella) en el build. Solo para pruebas internas. | Sin definir: la cuenta solo existe en `npm run dev`. |
+| `VITE_CUENTA_*` | `npm run cuenta` | Usuario, correo, nombre, cargo y huella PBKDF2 de la cuenta local. Viven en `web/.env.local`, que no se sube a git. | Sin definir: no hay cuenta local. |
 
 Las variables `VITE_*` pueden ir en `web/.env.local`, que Git ignora. La clave de MapTiler del plan gratuito admite una sola clave activa; en desarrollo se restringe a los orígenes `localhost` y `127.0.0.1` (sin protocolo ni puerto), y al publicar hay que agregar el dominio real y quitar `localhost`.
 
@@ -577,7 +578,7 @@ Medidas en la interfaz (detalle en [docs/seguridad.md](docs/seguridad.md)):
 | Sitio | CSP restrictiva (sin scripts en línea ni de terceros, sin fuentes externas), `frame-ancestors 'none'`, `X-Content-Type-Options`, `Referrer-Policy`; en nginx se suman HSTS y `Permissions-Policy`. |
 | Presentación | Vue escapa el texto; las ventanas del mapa se construyen con `textContent`. |
 | API | Solo mismo origen o HTTPS; cabecera `X-Requested-With` y token CSRF en peticiones que modifican datos; tiempo máximo por petición. |
-| Credenciales | El build de producción no contiene contraseñas; la cuenta de demostración queda fuera salvo `VITE_DEMO_LOCAL=1`. |
+| Credenciales | Ninguna contraseña en el código ni en el build. La cuenta local guarda solo una huella PBKDF2-SHA-256 (600 000 iteraciones, sal aleatoria) en `web/.env.local`, compara en tiempo constante y bloquea un minuto tras cinco fallos; queda fuera del build salvo `VITE_DEMO_LOCAL=1`. |
 
 Medidas del servicio (detalle en [backend/README.md](backend/README.md#seguridad)):
 
@@ -720,7 +721,7 @@ Servicio de publicación, desde `backend/` con Docker:
 docker compose run --rm api python manage.py test
 ```
 
-Son 139 pruebas: sesiones, bloqueo por intentos, roles, CSRF, bitácora, puntos, lotes, fotografías, geometría PostGIS, tareas con Redis, cargas (formatos, rechazos y conversión con GDAL), publicación y `/capas`, y antivirus ([detalle](backend/README.md#pruebas)). Con el ClamAV de Compose corre además la detección real de la firma de prueba EICAR.
+Son 142 pruebas: sesiones, bloqueo por intentos, roles, CSRF, bitácora, puntos, lotes, fotografías, geometría PostGIS, tareas con Redis, cargas (formatos, rechazos y conversión con GDAL), publicación y `/capas`, y antivirus ([detalle](backend/README.md#pruebas)). Con el ClamAV de Compose corre además la detección real de la firma de prueba EICAR.
 
 La integración continua ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre en cada push y pull request a `main`: `npm run verify` para la interfaz, y para el servicio las migraciones, las pruebas y `check --deploy` dentro de `python:3.12-slim-trixie` (GDAL 3.10) con PostGIS 16 y Redis 7.4. Allí el antivirus se prueba con un clamd falso que habla el mismo protocolo.
 

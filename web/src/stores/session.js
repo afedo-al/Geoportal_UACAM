@@ -6,9 +6,10 @@ import { CFG } from '../config.js';
 import { api, hasApi, ApiError, setUnauthorizedHandler } from '../lib/api.js';
 import { ui, showToast } from './ui.js';
 
-/* Sin servidor, en desarrollo (o con VITE_DEMO_LOCAL=1) hay una cuenta de demostración que se valida en el
-   navegador: no protege nada y sirve solo para recorrer las pantallas de administración. En un build de
-   producción sin esa variable, DEMO_LOCAL es falso al compilar y la cuenta no se incluye. */
+/* Sin servidor, en desarrollo (o con VITE_DEMO_LOCAL=1) hay una cuenta local de administración que se valida en
+   el navegador contra la huella PBKDF2 de web/.env.local («npm run cuenta»). Sirve para recorrer las pantallas
+   de administración; la seguridad real la da el servidor. En un build de producción sin esa variable,
+   DEMO_LOCAL es falso al compilar y la cuenta no se incluye. */
 export const DEMO_LOCAL = !hasApi() && (import.meta.env.DEV || import.meta.env.VITE_DEMO_LOCAL === '1');
 export const AUTH_AVAILABLE = hasApi() || DEMO_LOCAL;
 
@@ -31,7 +32,7 @@ const DEMO_KEY = 'cedesuDemoSesion';       // sessionStorage: se pierde al cerra
 const DEMO_FAIL = 'cedesuDemoFallos';
 const MAX_HORAS = 8, MAX_FALLIDOS = 5, BLOQUEO_MS = 60_000;
 let demoAccount = null;
-const loadDemo = async () => (demoAccount ||= await import('../lib/demo-account.js'));
+const loadDemo = async () => (demoAccount ||= await import('../lib/local-account.js'));
 const leerJSON = (store, key) => { try { return JSON.parse(store.getItem(key) || 'null'); } catch { return null; } };
 const guardarJSON = (store, key, v) => { try { v == null ? store.removeItem(key) : store.setItem(key, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
 
@@ -41,7 +42,7 @@ function demoUser(c) {
 /* Restaura la sesión local si sigue vigente (8 h máximo y cierre por inactividad) */
 function demoRestore() {
   const s = leerJSON(sessionStorage, DEMO_KEY);
-  if (!s || !demoAccount) return false;
+  if (!s || !demoAccount?.CUENTA) return false;
   const now = Date.now();
   if (now > s.expira || now - s.ultima > session.idleMinutes * 60_000) { guardarJSON(sessionStorage, DEMO_KEY, null); return false; }
   setUser({ ...demoUser(demoAccount.CUENTA), expira: s.expira });
@@ -55,7 +56,8 @@ async function demoLogin(user, pass) {
   const f = leerJSON(sessionStorage, DEMO_FAIL) || { n: 0, hasta: 0 };
   if (Date.now() < f.hasta) return `Demasiados intentos. Espera ${Math.ceil((f.hasta - Date.now()) / 1000)} s.`;
   const { CUENTA, coincide } = await loadDemo();
-  if (!coincide(user, pass)) {
+  if (!CUENTA) return 'No hay cuenta local configurada. En la carpeta web, ejecuta «npm run cuenta» y reinicia «npm run dev».';
+  if (!(await coincide(user, pass))) {
     const n = f.n + 1;
     guardarJSON(sessionStorage, DEMO_FAIL, n >= MAX_FALLIDOS ? { n: 0, hasta: Date.now() + BLOQUEO_MS } : { n, hasta: 0 });
     return n >= MAX_FALLIDOS ? 'Demasiados intentos. El acceso se bloqueó un minuto.' : 'Usuario o contraseña incorrectos.';
@@ -64,7 +66,7 @@ async function demoLogin(user, pass) {
   const expira = Date.now() + MAX_HORAS * 3_600_000;
   guardarJSON(sessionStorage, DEMO_KEY, { expira, ultima: Date.now() });
   setUser({ ...demoUser(CUENTA), expira });
-  showToast('success', 'Sesión iniciada', `${CUENTA.nombre} · modo demostración sin servidor.`);
+  showToast('success', 'Sesión iniciada', `${CUENTA.nombre} · modo local sin servidor.`);
   return null;
 }
 
@@ -151,7 +153,7 @@ export async function initSession() {
   if (!AUTH_AVAILABLE) { session.ready = true; markReady(); return; }
   if (DEMO_LOCAL) {
     const { CUENTA } = await loadDemo();
-    session.demo = { usuario: CUENTA.usuario, correo: CUENTA.correo, contrasena: CUENTA.contrasena, local: true };
+    session.demo = { local: true, configurada: !!CUENTA, usuario: CUENTA?.usuario || '' };   // nunca la contraseña
     demoRestore();
     ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, demoTouch, { passive: true }));
     setInterval(() => {

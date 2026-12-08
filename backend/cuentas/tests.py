@@ -1,6 +1,10 @@
+import os
+import re
+import tempfile
 import time
 from datetime import timedelta
 from io import StringIO
+from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
@@ -190,3 +194,30 @@ class CrearUsuarioTest(TestCase):
             self._crear('PEDRO')
         with self.assertRaises(CommandError):
             self._crear('otro', correo='P@ejemplo.test')
+
+    def test_genera_una_contrasena_fuerte_y_la_muestra_una_vez(self):
+        salida = StringIO()
+        call_command('crear_usuario', 'admin.deltamap', '--rol', ADMIN, '--generar', stdout=salida)
+        clave = re.search(r'Contraseña: (\S+)', salida.getvalue()).group(1)
+        self.assertRegex(clave, r'^([A-HJ-NP-Za-km-z2-9]{5}-){3}[A-HJ-NP-Za-km-z2-9]{5}$')
+        u = get_user_model().objects.get(username='admin.deltamap')
+        self.assertTrue(u.check_password(clave))
+        self.assertEqual(u.perfil.rol, ADMIN)
+
+    def test_generar_escribe_la_contrasena_en_un_archivo_privado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archivo = Path(tmp) / 'clave.txt'
+            salida = StringIO()
+            call_command('crear_usuario', 'ana', '--generar', '--salida', str(archivo), stdout=salida)
+            self.assertNotIn('Contraseña:', salida.getvalue())
+            clave = re.search(r'Contraseña: (\S+)', archivo.read_text(encoding='utf-8')).group(1)
+            self.assertTrue(get_user_model().objects.get(username='ana').check_password(clave))
+            if os.name == 'posix':
+                self.assertEqual(archivo.stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(CommandError):   # nunca sobrescribe
+                call_command('crear_usuario', 'otro', '--generar', '--salida', str(archivo), stdout=StringIO())
+            self.assertFalse(get_user_model().objects.filter(username='otro').exists())
+
+    def test_salida_sin_generar_no_se_acepta(self):
+        with self.assertRaises(CommandError):
+            call_command('crear_usuario', 'ana', '--salida', 'x.txt', stdout=StringIO())

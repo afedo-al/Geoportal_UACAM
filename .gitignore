@@ -20,3 +20,6 @@ backend/datos/
 __pycache__/
 *.pyc
 *.sqlite3
+
+# Contraseñas generadas por «npm run cuenta» y «crear_usuario --generar --salida ...»
+cuenta-*.txt
