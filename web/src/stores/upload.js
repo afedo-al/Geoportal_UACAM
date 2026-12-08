@@ -19,7 +19,11 @@ import {
   metaFromStudy, openStudyEditor, onStudyDeleted, resetAuto, FIELD_LABELS, STUDY_REQ
 } from './studies.js';
 import { router } from '../router.js';
-import { reviewDemo } from '../lib/review-demo.js';
+import { loadReviewDemo } from '../lib/local-review.js';
+
+/* Flujo local (solo sin servidor): se carga aparte y no entra en el build de producción */
+let reviewDemo = null;
+loadReviewDemo().then(d => { reviewDemo = d; });
 import { layerKey } from '../lib/layer-key.js';
 
 const SHP_PARTS = ['shp', 'shx', 'dbf', 'prj', 'cpg', 'qpj', 'sbn', 'sbx', 'xml'];
@@ -344,7 +348,7 @@ function checkPublishedVersion(it) {
   const title = 'Ya existe una capa publicada con este nombre';
   it.checks = it.checks.filter(c => c[1] !== title);
   const key = layerKey(it.layerName);
-  const prev = !hasApi() ? reviewDemo.findPublished(key) : layers.entries.find(e => e.remote && layerKey(e.name) === key);
+  const prev = !hasApi() ? reviewDemo?.findPublished(key) : layers.entries.find(e => e.remote && layerKey(e.name) === key);
   it.previous = prev ? { titulo: prev.titulo || prev.name } : null;
   if (!prev) { it.updateMode = null; return; }
   if (!it.updateMode) it.updateMode = 'actualizar';
@@ -712,6 +716,7 @@ async function sendLayers(list) {
     return;
   }
   if (!hasApi()) {
+    reviewDemo ||= await loadReviewDemo();
     let sent = 0;
     list.forEach(id => {
       const it = byId(id);

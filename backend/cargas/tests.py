@@ -503,3 +503,153 @@ class CorreccionesRevisionTest(CargasBase):
         call_command('reencolar_cargas', '--minutos', '0', stdout=salida)
         self.assertIn('1 de 1', salida.getvalue())
         self.assertEqual(self.detalle(id)['estado'], EN_REVISION)
+
+
+class PublicacionTest(CargasBase):
+    """Fase E: cambios de estado por la administración, publicación con versiones, `/capas` y eliminación."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = cliente_de('admin', rol=ADMIN)
+        self.anonimo = ClienteApi()
+
+    def subir(self, acceso='Interna', **campos):
+        r = self.enviar(archivo('agua.geojson', geojson()), estudio={**ESTUDIO, 'sAccess': acceso}, **campos)
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()['id']
+
+    def estado(self, id, estado, nota='', cliente=None):
+        return (cliente or self.admin).post(f'/api/cargas/{id}/estado', {'estado': estado, 'nota': nota})
+
+    def publicar(self, id):
+        for paso in ('aprobada', 'publicada'):
+            r = self.estado(id, paso)
+            self.assertEqual(r.status_code, 200, r.content)
+        return r.json()
+
+    def test_solo_la_administracion_cambia_estados(self):
+        id = self.subir()
+        r = self.estado(id, 'aprobada', cliente=self.ana)
+        self.assertEqual((r.status_code, r.json()['detalle']), (403, 'Esta acción es solo para la administración.'))
+        self.assertEqual(self.anonimo.http.post(f'/api/cargas/{id}/estado').status_code, 403)    # sin cabecera ni sesión
+        self.assertEqual(self.detalle(id)['transiciones'], [])
+        self.assertEqual(self.detalle(id, self.admin)['transiciones'], ['aprobada', 'requiere_correccion', 'archivada'])
+        d = self.estado(id, 'aprobada').json()
+        self.assertEqual((d['estado'], d['estadoTexto'], d['revisor']), ('aprobada', 'Aprobada', 'admin'))
+        self.assertEqual(d['transiciones'], ['publicada', 'requiere_correccion', 'archivada'])
+        self.assertEqual(d['historial'][-1]['accion'], 'carga_aprobada')
+        self.assertTrue(RegistroBitacora.objects.filter(evento='carga_aprobada', detalle__carga=id, detalle__de='en_revision').exists())
+
+    def test_transiciones_no_permitidas_y_nota_obligatoria(self):
+        id = self.subir()
+        r = self.estado(id, 'publicada')
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('«En revisión» a «Publicada»', r.json()['detalle'])
+        r = self.estado(id, 'requiere_correccion', nota='   ')
+        self.assertEqual((r.status_code, r.json()['campos']), (422, ['nota']))
+        self.assertEqual(self.estado(id, 'inventado').status_code, 422)
+        self.assertEqual(self.admin.post(f'/api/cargas/{id}/estado', ['aprobada']).status_code, 422)
+        self.assertEqual(self.estado('C-000000000000', 'aprobada').status_code, 404)
+        d = self.estado(id, 'requiere_correccion', nota='Falta la fuente').json()
+        self.assertEqual((d['estado'], d['nota'], d['historial'][-1]['detalle']['nota']), ('requiere_correccion', 'Falta la fuente', 'Falta la fuente'))
+        sin_revisar = self.enviar(archivo('agua.geojson', geojson()), procesar=False).json()['id']
+        self.assertEqual(self.estado(sin_revisar, 'aprobada').status_code, 409)      # «recibida» solo la mueve el worker
+
+    def test_carga_sin_entidades_no_se_aprueba(self):
+        r = self.enviar(archivo('agua.geojson', b'{"type": "FeatureCollection", "features": []}'))
+        id = r.json()['id']
+        self.assertEqual(self.estado(id, 'en_revision').status_code, 200)
+        r = self.estado(id, 'aprobada')
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('no tiene entidades', r.json()['detalle'])
+
+    def test_publicar_archiva_la_version_anterior(self):
+        v1 = self.subir()
+        d1 = self.publicar(v1)
+        self.assertEqual((d1['estado'], d1['transiciones']), ('publicada', ['archivada']))
+        self.assertIsNotNone(d1['publicada'])
+        v2 = self.subir()
+        d2 = self.detalle(v2, self.admin)
+        self.assertEqual((d2['version'], d2['publicadaVigente']['id'], d2['reemplazaId']), (2, v1, v1))
+        self.publicar(v2)
+        anterior = self.detalle(v1, self.admin)
+        self.assertEqual(anterior['estado'], 'archivada')
+        self.assertIn('versión 2', anterior['nota'])
+        self.assertEqual(anterior['historial'][-1]['accion'], 'capa_reemplazada')
+        self.assertEqual(Carga.objects.filter(layer_key='cuerpos-de-agua', estado='publicada').count(), 1)
+        self.assertTrue(RegistroBitacora.objects.filter(evento='capa_reemplazada', detalle__carga=v1, detalle__por=v2).exists())
+        # Una capa nueva con el mismo nombre no archiva nada
+        otra = self.subir(modo='nueva')
+        self.publicar(otra)
+        self.assertEqual(self.detalle(v2, self.admin)['estado'], 'publicada')
+
+    def test_una_sola_version_publicada_por_capa(self):
+        from django.db import IntegrityError, transaction
+        v1, v2 = self.subir(), self.subir()
+        self.publicar(v1)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Carga.objects.filter(pk=v2).update(estado='publicada')
+
+    def test_capas_publicadas_y_acceso(self):
+        interna, publica = self.subir('Interna'), self.subir('Pública', capa='Pozos')
+        self.subir('Pública', capa='Sin publicar')
+        self.publicar(interna)
+        self.publicar(publica)
+        self.assertEqual([c['nombre'] for c in self.anonimo.get('/api/capas').json()['capas']], ['Pozos'])
+        capas = self.ana.get('/api/capas').json()['capas']
+        self.assertEqual([c['nombre'] for c in capas], ['Cuerpos de agua', 'Pozos'])
+        c = capas[1]
+        self.assertEqual((c['id'], c['entidades'], c['layerKey'], c['version'], c['formato'], c['simbologia']), (publica, 2, 'pozos', 1, 'geojson', None))
+        self.assertEqual(c['bbox'], [19.8, 19.9, -90.6, -90.5])
+        self.assertEqual(c['estudio']['sAccess'], 'Pública')
+        self.assertEqual([(v['id'], v['estado']) for v in c['versiones']], [(publica, 'publicada')])
+        # Geometría completa: la interna no existe para quien no tiene sesión
+        self.assertEqual(self.anonimo.get(f'/api/capas/{interna}.geojson').status_code, 404)
+        r = self.anonimo.get(f'/api/capas/{publica}.geojson')
+        self.assertEqual((r.status_code, r['Content-Type']), (200, 'application/geo+json'))
+        fc = json.loads(b''.join(r.streaming_content))
+        self.assertEqual([f['properties']['nombre'] for f in fc['features']], ['Laguna', 'Pozo'])
+        self.assertEqual(fc['features'][0]['geometry']['coordinates'][0][0], [-90.6, 19.8])
+        self.assertEqual(self.ana.get(f'/api/capas/{interna}.geojson').status_code, 200)
+        self.assertEqual(self.ana.get('/api/capas/C-000000000000.geojson').status_code, 404)
+
+    def test_retirar_una_capa_publicada(self):
+        id = self.subir('Pública')
+        self.publicar(id)
+        self.assertEqual(self.estado(id, 'archivada').status_code, 422)          # sin motivo
+        d = self.estado(id, 'archivada', nota='Datos desactualizados').json()
+        self.assertEqual((d['estado'], d['historial'][-1]['accion'], d['transiciones']), ('archivada', 'capa_retirada', ['en_revision']))
+        self.assertEqual(self.anonimo.get('/api/capas').json()['capas'], [])
+        self.assertEqual(self.anonimo.get(f'/api/capas/{id}.geojson').status_code, 404)
+        self.assertEqual(self.estado(id, 'en_revision').json()['estado'], 'en_revision')    # se puede reabrir
+
+    def test_eliminar_solo_cargas_archivadas(self):
+        id = self.subir()
+        self.assertEqual(self.admin.delete(f'/api/cargas/{id}').status_code, 409)
+        self.estado(id, 'archivada', nota='Duplicada')
+        self.assertEqual(self.ana.delete(f'/api/cargas/{id}').status_code, 403)
+        carpeta = carpeta_de(id)
+        self.assertTrue(carpeta.exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.admin.delete(f'/api/cargas/{id}')
+        self.assertEqual((r.status_code, r.json()), (200, {'eliminada': id}))
+        self.assertFalse(Carga.objects.filter(pk=id).exists())
+        self.assertEqual(Entidad.objects.filter(carga_id=id).count(), 0)
+        self.assertFalse(carpeta.exists())
+        self.assertTrue(RegistroBitacora.objects.filter(evento='carga_eliminada', detalle__carga=id, detalle__archivos=1).exists())
+        self.assertEqual(self.admin.delete(f'/api/cargas/{id}').status_code, 404)
+
+    def test_simbologia_de_una_capa_publicada(self):
+        id = self.subir()
+        estilo = {'mode': 'single', 'color': '#1f6f8b'}
+        self.assertEqual(self.admin.put(f'/api/capas/{id}/estilo', {'simbologia': estilo}).status_code, 404)   # aún no publicada
+        self.publicar(id)
+        self.assertEqual(self.ana.put(f'/api/capas/{id}/estilo', {'simbologia': estilo}).status_code, 403)
+        self.assertEqual(self.admin.put(f'/api/capas/{id}/estilo', {'simbologia': 'rojo'}).status_code, 422)
+        self.assertEqual(self.admin.put(f'/api/capas/{id}/estilo', {'simbologia': {'x': 'a' * 70000}}).status_code, 422)
+        r = self.admin.put(f'/api/capas/{id}/estilo', {'simbologia': estilo})
+        self.assertEqual((r.status_code, r.json()['simbologia']), (200, estilo))
+        self.assertEqual(self.ana.get('/api/capas').json()['capas'][0]['simbologia'], estilo)
+        self.admin.put(f'/api/capas/{id}/estilo', {'simbologia': None})
+        self.assertIsNone(self.ana.get('/api/capas').json()['capas'][0]['simbologia'])
+        self.assertTrue(RegistroBitacora.objects.filter(evento='estilo_capa', detalle__carga=id, detalle__original=True).exists())

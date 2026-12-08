@@ -122,7 +122,7 @@ En Git Bash para Windows antepón `MSYS_NO_PATHCONV=1` a ese último comando: si
 .venv/Scripts/python manage.py test
 ```
 
-Son 130 pruebas. Cubren:
+Son 139 pruebas. Cubren:
 
 | Área | Qué se prueba |
 |---|---|
@@ -135,6 +135,7 @@ Son 130 pruebas. Cubren:
 | Cargas: recepción | Sesión y cabecera, errores en JSON, respuesta del contrato, cuarentena con permisos `0700`/`0600`, ficha incompleta o con valores fuera de lista, nombres peligrosos (rutas, doble extensión, caracteres de dirección), combinaciones de archivos, huella SHA-256, límite de tamaño, versiones y capa nueva, quién ve cada carga, totales, filtro y vista previa. |
 | Cargas: formatos | GeoJSON, Shapefile en UTM (con `.prj`, con sistema declarado y sin ninguno), ZIP con Shapefile, KML, GPX, CSV con columnas UTM (fórmulas neutralizadas), GeoPackage, Excel y GeoTIFF; geometría inválida reparada; coordenadas imposibles. |
 | Cargas: rechazos | ZIP con rutas `../`, programas, ZIP anidados y bombas; KML con DOCTYPE (XXE) o raíz falsa; contenido que no corresponde a la extensión (programas, HTML, GeoPackage falso, JSON roto). |
+| Cargas: publicación | Solo la administración cambia estados; transiciones no permitidas (409), nota obligatoria al devolver o archivar, sin entidades no se aprueba; publicar archiva la versión anterior y la base impide dos publicadas; capa nueva con el mismo nombre; `/capas` y la geometría completa filtradas por acceso; retirar y reabrir; eliminar solo archivadas (borra entidades y archivos, la bitácora queda); simbología solo de la administración y con límite de tamaño. |
 | Antivirus | Archivo con la firma de prueba EICAR (se borra de la cuarentena), sin ClamAV configurado, ClamAV caído, el cliente habla con clamd, aviso de despliegue sin ClamAV y, con el ClamAV de Compose, detección real de EICAR. |
 | Fotografías | PNG, JPEG y WebP; tipo declarado contra contenido; SVG, HTML, GIF y enlaces externos rechazados; límite de 2 MB y de resolución; metadatos EXIF eliminados; conservar, quitar y reemplazar; borrado del archivo. |
 
@@ -195,9 +196,15 @@ exigen el token CSRF (cookie `csrftoken`, que deja `GET /api/sesion`) en `X-CSRF
 | GET | `/cargas?estado=` | Con sesión | `{ cargas: [...], totales: { estado: n } }`. La administración ve todas; quien investiga, solo las suyas. |
 | GET | `/cargas/<id>` | Autor o `admin` | Detalle con `estudio`, `revision`, `archivos` (nombre, tamaño, huella, antivirus), `historial`, `bbox` (S, N, O, E), `crs`, `geometrias` y `atributos`. |
 | GET | `/cargas/<id>/geojson` | Autor o `admin` | Vista previa simplificada (hasta 20 000 entidades; `truncada` si hay más). 404 si no tiene entidades (por ejemplo, un GeoTIFF). |
+| POST | `/cargas/<id>/estado` | `admin` | `{ estado, nota }`. Devuelve el detalle. 409 si la transición no está permitida o la carga no tiene entidades; 422 sin nota al devolver o archivar. Publicar archiva la versión publicada anterior de la misma capa. |
+| DELETE | `/cargas/<id>` | `admin` | Solo archivadas (409 si no). Borra entidades, archivos e historial; la bitácora conserva el registro. `{ eliminada: id }`. |
+| GET | `/capas` | Sin sesión o con sesión | `{ capas: [...] }` con ficha, `bbox`, `simbologia` y `versiones`. Sin sesión, solo las de acceso «Pública». |
+| GET | `/capas/<id>.geojson` | Sin sesión o con sesión | Geometría completa, enviada por partes. 404 para una «Interna» sin sesión. |
+| PUT | `/capas/<id>/estilo` | `admin` | `{ simbologia }` (objeto de hasta 64 KB, o `null` para la original). |
 
 Estados de una carga: `recibida` (en cuarentena; la revisa el worker) → `en_revision` (pasó la revisión automática y
-espera a la administración) o `requiere_correccion` (con el motivo en `revision`). Aprobar, publicar y archivar es la fase E.
+espera a la administración) o `requiere_correccion` (con el motivo en `revision`). Desde ahí la administración la aprueba,
+publica, devuelve o archiva (`POST /cargas/<id>/estado`; ver la tabla de transiciones en el [README](../README.md#referencia-de-la-api)).
 
 Revisión automática (worker, tarea `cargas.procesar`):
 
