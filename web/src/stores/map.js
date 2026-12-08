@@ -18,6 +18,7 @@ import { fromLonLat, toLonLat, transformExtent } from 'ol/proj.js';
 import { getDistance } from 'ol/sphere.js';
 import ScaleLine from 'ol/control/ScaleLine.js';
 import Attribution from 'ol/control/Attribution.js';
+import Control from 'ol/control/Control.js';
 import { defaults as defaultInteractions } from 'ol/interaction/defaults.js';
 import DoubleClickZoom from 'ol/interaction/DoubleClickZoom.js';
 import { startTask, showToast, ui } from './ui.js';
@@ -41,6 +42,25 @@ const ATRIBUCION_MAPTILER = '© <a href="https://www.maptiler.com/copyright/" ta
 if (CFG.mapStyle.key && CFG.mapStyle.id) {
   BASEMAPS.limpio = { style: urlDelEstilo(CFG.mapStyle.id, CFG.mapStyle.key), attributions: ATRIBUCION_MAPTILER };
 }
+
+/* Logo de MapTiler: su plan gratuito exige mostrarlo, enlazado a maptiler.com, en todo mapa que use sus datos
+   (además de la atribución de texto). Se usa el archivo oficial que MapTiler publica para eso. */
+const LOGO_MAPTILER = 'https://api.maptiler.com/resources/logo.svg';
+function crearLogoMapTiler(visible = true) {
+  const a = document.createElement('a');
+  a.className = 'maptiler-logo ol-unselectable';
+  a.href = 'https://www.maptiler.com/';
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.title = 'Mapa base de MapTiler';
+  a.hidden = !visible;
+  const img = document.createElement('img');
+  Object.assign(img, { src: LOGO_MAPTILER, alt: 'MapTiler', width: 67, height: 20, decoding: 'async' });
+  a.append(img);
+  return new Control({ element: a });
+}
+let logoMapTiler = null;
+const mostrarLogo = def => { if (logoMapTiler) logoMapTiler.element.hidden = !def?.style; };
 
 /* Fondo inicial según la arquitectura: el estilo propio de MapTiler (opción A). Si no está configurado o falla, el
    respaldo es la imagen de satélite de Esri, que no pide clave. Los fondos disponibles son solo tres: Sin límites,
@@ -200,6 +220,7 @@ export function setBasemap(name) {
   const def = BASEMAPS[name];
   if (!def || !baseLayer) return;
   mapState.base = name;
+  mostrarLogo(def);
   netCount = { errors: 0, loaded: 0 };
   setNet('idle', 'Mapa base: cargando…');
   if (def.style) {
@@ -440,7 +461,7 @@ export function initMap(target, layers = []) {
   map = new OLMap({
     target,
     layers: [baseLayer, ...layers, hi.layer, lo.layer, me.layer, gp.layer, mk.layer],
-    controls: [new Attribution({ collapsible: false, tipLabel: 'Atribuciones' }), new ScaleLine({ units: 'metric', minWidth: 100 })],
+    controls: [new Attribution({ collapsible: false, tipLabel: 'Atribuciones' }), new ScaleLine({ units: 'metric', minWidth: 100 }), (logoMapTiler = crearLogoMapTiler(false))],
     interactions: defaultInteractions({ doubleClickZoom: true }),
     view: new View({ center: fromLonLat([-90.53, 19.83]), zoom: 9, minZoom: 2, maxZoom: 19 })
   });
@@ -481,6 +502,6 @@ export function addBaseTo(targetMap, name) {
   const def = BASEMAPS[name] || BASEMAPS[BASE_RESPALDO];
   const poner = layer => targetMap.getLayers().insertAt(0, layer);
   crearCapaBase(def)
-    .then(poner)
+    .then(layer => { poner(layer); if (def.style) targetMap.addControl(crearLogoMapTiler()); })
     .catch(() => crearCapaBase(BASEMAPS[BASE_RESPALDO]).then(poner));
 }

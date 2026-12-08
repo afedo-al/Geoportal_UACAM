@@ -223,6 +223,8 @@ onBeforeUnmount(() => { stop(); map?.setTarget(null); map = null; });
 /* mapa */
 .mapa-marco { position: relative; margin: var(--s-2) var(--s-4) 0; height: 400px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface-3); }
 .mapa-ol { position: absolute; inset: 0; }
+/* El logo de MapTiler va abajo a la derecha, junto a las atribuciones: la tarjeta del lugar ocupa la izquierda */
+.mapa-ol :deep(.maptiler-logo) { left: auto; right: 40px; bottom: 9px; }
 .mapa-pie { position: absolute; left: 10px; bottom: 10px; display: grid; gap: 1px; padding: 6px 10px; border-radius: 8px; background: rgb(255 255 255 / 92%); box-shadow: 0 1px 6px rgb(12 30 53 / 18%); pointer-events: none; }
 .mapa-pie b { font-size: var(--fs-14); }
 .mapa-pie span { font-size: var(--fs-12); color: var(--text-2); }

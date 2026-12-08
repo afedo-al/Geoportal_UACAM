@@ -228,8 +228,16 @@ function closeOnEsc(ev, which) { if (ev.key === 'Escape') which.value = false; }
         </div>
       </div>
 
+      <div v-if="model.mode === 'categorized' && model.omitidas" class="callout warn symb-omitidas" role="status">
+        <Icon name="alert-triangle" />
+        <span>
+          <b><code>{{ draft.field }}</code> tiene {{ (model.categories.length + model.omitidas).toLocaleString('es-MX') }} valores distintos</b> y solo caben {{ MAX_CATEGORIES }} con color.
+          Los otros {{ model.omitidas.toLocaleString('es-MX') }} ({{ model.omitidasEntidades.toLocaleString('es-MX') }} {{ model.omitidasEntidades === 1 ? 'entidad' : 'entidades' }}) se dibujan solo con el contorno, en gris.
+          Elige un campo con menos valores, o Graduado si es numérico.
+        </span>
+      </div>
       <div v-if="model.mode === 'categorized'" class="symb-table-head">
-        <span>{{ model.categories.length }} categorías</span>
+        <span>{{ model.categories.length }} categorías<template v-if="model.omitidas"> con color de {{ (model.categories.length + model.omitidas).toLocaleString('es-MX') }}</template></span>
         <button type="button" class="btn btn-quiet btn-sm" @click="setAllCategories(!allCategoriesShown)">{{ allCategoriesShown ? 'Ocultar todas' : 'Mostrar todas' }}</button>
       </div>
       <table v-if="model.mode === 'categorized'" class="symb-table">
@@ -241,9 +249,15 @@ function closeOnEsc(ev, which) { if (ev.key === 'Escape') which.value = false; }
             <td>{{ c.value }}</td>
             <td class="num">{{ c.count.toLocaleString('es-MX') }}</td>
           </tr>
+          <!-- Lo que no cabe: así la tabla cuadra con el mapa -->
+          <tr v-if="model.omitidas" class="symb-otros">
+            <td></td>
+            <td><span class="symb-swatch" style="background: transparent; border-color: #c2cbd5" aria-hidden="true"></span></td>
+            <td>Otros {{ model.omitidas.toLocaleString('es-MX') }} valores <span class="symb-rule">solo contorno</span></td>
+            <td class="num">{{ model.omitidasEntidades.toLocaleString('es-MX') }}</td>
+          </tr>
         </tbody>
       </table>
-      <p v-if="model.omitidas" class="hint">Se muestran las primeras {{ MAX_CATEGORIES }} categorías; las {{ model.omitidas.toLocaleString('es-MX') }} restantes se dibujan solo con el contorno. Para campos con muchos valores distintos conviene Graduado.</p>
     </template>
 
     <!-- Basado en reglas -->

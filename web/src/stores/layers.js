@@ -145,7 +145,9 @@ export function symbologyModel(e, config) {
     const palette = PALETTES[c.palette].colors;
     model = {
       mode: 'categorized', categories: list.map((cat, i) => ({ ...cat, color: paletteColor(palette, i) })),
-      omitidas: all.length - list.length
+      omitidas: all.length - list.length,
+      /* Entidades de las categorías que no caben: se dibujan solo con el contorno */
+      omitidasEntidades: all.slice(MAX_CATEGORIES).reduce((n, cat) => n + cat.count, 0)
     };
     model.colorOf = new Map(model.categories.map(cat => [cat.value, cat.color]));
   }

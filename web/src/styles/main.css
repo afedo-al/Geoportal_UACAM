@@ -705,6 +705,12 @@ main { height: calc(100dvh - var(--header-h)); min-height: 0; overflow: clip; }
   right: var(--inset-r); bottom: 0; border-radius: 0; max-width: calc(100% - var(--inset-l) - var(--inset-r));
   transition: right var(--d-panel) var(--ease-drawer);
 }
+/* Logo de MapTiler (lo exige su plan gratuito): abajo a la izquierda, sobre la escala en el visor */
+.maptiler-logo { position: absolute; left: 8px; bottom: 8px; display: block; line-height: 0; opacity: 0.92; }
+.maptiler-logo[hidden] { display: none; }
+.maptiler-logo img { display: block; width: 67px; height: 20px; }
+.workspace .maptiler-logo { left: calc(var(--inset-l) + 22px); bottom: 50px; transition: left var(--d-panel) var(--ease-drawer); }
+@media (hover: hover) and (pointer: fine) { .maptiler-logo:hover { opacity: 1; } }
 .ol-attribution, .ol-attribution.ol-uncollapsible { background: rgba(255, 255, 255, 0.82); }
 .ol-attribution ul { font-size: var(--fs-11); color: var(--text-2); text-shadow: none; padding: 1px 6px; }
 .ol-attribution a { color: var(--text-2); }
