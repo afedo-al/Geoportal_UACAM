@@ -352,8 +352,10 @@ const clip = (v, n) => String(v ?? '').replace(/[\u0000-\u001F\u007F\u202A-\u202
 function applyEdit(e, edit) {
   const title = clip(edit.sTitle, 200);
   if (title) e.name = title;
-  META_OF_FIELD.forEach(([f, m]) => { if (typeof edit[f] === 'string') e.metaRecord[m] = clip(edit[f], 2000); });
-  if (typeof edit.sDate === 'string' && !/^\d{4}-\d{2}-\d{2}$/.test(e.metaRecord.pub)) e.metaRecord.pub = '';
+  // El formulario solo acepta fechas completas: una fecha de solo año-mes («2020-08») se conserva si llega vacía
+  const mesSolo = /^\d{4}-\d{2}$/.test(e.metaRecord.pub || '') && !clip(edit.sDate, 20);
+  META_OF_FIELD.forEach(([f, m]) => { if (typeof edit[f] === 'string' && !(f === 'sDate' && mesSolo)) e.metaRecord[m] = clip(edit[f], 2000); });
+  if (typeof edit.sDate === 'string' && !mesSolo && !/^\d{4}-\d{2}-\d{2}$/.test(e.metaRecord.pub)) e.metaRecord.pub = '';
   if (typeof edit.sKeywords === 'string') e.metaRecord.palabras = edit.sKeywords.split(',').map(s => clip(s, 80)).filter(Boolean);
   e.edited = true;
 }
@@ -599,6 +601,7 @@ export function focusFeature(id, index) {
   router.push('/');
   const f = featuresOf.get(id)?.[index];
   if (!f) return;
+  if (!entryById(id)?.visible) toggleLayer(id, true); // el buscador también encuentra entidades de capas apagadas
   nextTick(() => flyToExtent(f.getGeometry().getExtent(), { maxZoom: 11 }));
   showFeature(id, f);
 }
@@ -712,6 +715,7 @@ export function exportMeta(id) {
   <fechaActualizacion>${xml(m.act)}</fechaActualizacion>
   <escala>${xml(m.escala)}</escala>
   <sistemaReferencia>${xml(m.crs)}</sistemaReferencia>
+  <ambitoGeografico>${xml(m.ambito || 'Estado de Campeche, México')}</ambitoGeografico>
   ${m.bbox ? `<extension sur="${m.bbox[0]}" norte="${m.bbox[1]}" oeste="${m.bbox[2]}" este="${m.bbox[3]}"/>` : '<extension calculada="no"/>'}
   <formato>${xml(m.formato)}</formato>
   <licencia>${xml(m.lic)}</licencia>

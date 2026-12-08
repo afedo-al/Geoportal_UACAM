@@ -48,7 +48,7 @@ async function submit() {
   }
   if (err) {
     error.value = err;
-    if (!err.startsWith('Escribe')) { pass.value = ''; passEl.value?.focus(); }
+    if (!String(err).startsWith('Escribe')) { pass.value = ''; passEl.value?.focus(); }
     return;
   }
   dlg.value.close('ok');

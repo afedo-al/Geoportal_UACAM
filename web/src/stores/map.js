@@ -442,6 +442,7 @@ function onDblClick() {
   if (!m.type || m.finished) return;
   measurePts.pop(); // el doble clic también registró un clic sencillo
   drawMeasure();
+  if (measurePts.length < (m.type === 'area' ? 3 : 2)) return; // aún no hay qué medir: se sigue dibujando
   m.finished = true;
   m.hint = m.type === 'distance' ? 'Distancia total · clic para medir de nuevo' : 'Área del polígono · clic para medir de nuevo';
 }

@@ -78,7 +78,7 @@ export const DATASETS = [
     meta: testMeta({
       id: 'QROO-2015', temas: 'División municipal · Población',
       resumen: 'Límites de los 11 municipios de Quintana Roo con población, superficie y densidad.',
-      pub: '', act: '', res: 'Simplificado a ~40 m para la web', crs: 'Original EPSG:32616 (WGS 84 / UTM 16N) · se muestra en WGS 84',
+      pub: '', act: '', ambito: 'Estado de Quintana Roo, México', res: 'Simplificado a ~40 m para la web', crs: 'Original EPSG:32616 (WGS 84 / UTM 16N) · se muestra en WGS 84',
       bbox: [17.81, 21.61, -89.42, -86.71], formato: 'Shapefile → GeoJSON', tam: '951 KB (SHP original)', lic: 'Por documentar',
       resp: 'Por documentar', fuente: 'Por documentar (cartografía regional)',
       linaje: '11_municipios_2015_v1.shp reproyectado de UTM 16N a WGS 84 y simplificado (Douglas-Peucker 0.0004°): 59 269 → 13 481 vértices. 3 polígonos corregidos para que sean válidos (sin autointersecciones).'
@@ -98,7 +98,7 @@ export const DATASETS = [
     meta: testMeta({
       id: 'MEX-ENT', temas: 'División estatal',
       resumen: 'Límites de las 32 entidades federativas con superficie y división territorial.',
-      pub: '', act: '', res: 'Simplificado a ~400 m para la web', crs: 'EPSG:4326 (WGS 84)',
+      pub: '', act: '', ambito: 'República Mexicana', res: 'Simplificado a ~400 m para la web', crs: 'EPSG:4326 (WGS 84)',
       bbox: [14.53, 32.72, -118.37, -86.71], formato: 'Shapefile → GeoJSON', tam: '10.7 MB (SHP original)', lic: 'Por documentar',
       resp: 'Por documentar', fuente: 'Por documentar (cartografía nacional)',
       linaje: 'mexico.shp simplificado (Douglas-Peucker 0.004°): 686 147 → 31 524 vértices. Las islas pequeñas se conservan sin simplificar. 13 polígonos corregidos para que sean válidos. Para escalas pequeñas se dibujan dos versiones más simplificadas (0.025° y 0.01°).'
@@ -124,7 +124,7 @@ export const DATASETS = [
     meta: testMeta({
       id: 'REF-CONABIO-CLIMAS', temas: 'Clima · Clasificación de Köppen modificada por García',
       resumen: 'Tipos de clima de la República Mexicana según la clasificación de Köppen modificada por García, escala 1:1 000 000.',
-      pub: '2001-05-11', act: '2001-05-11', res: 'Escala 1:1 000 000 · simplificado a ~600 m para la web', crs: 'EPSG:4326 (WGS 84)',
+      pub: '2001-05-11', act: '2001-05-11', ambito: 'República Mexicana', res: 'Escala 1:1 000 000 · simplificado a ~600 m para la web', crs: 'EPSG:4326 (WGS 84)',
       bbox: [14.54, 32.72, -118.4, -86.71], formato: 'Shapefile → GeoJSON', tam: '17.9 MB (SHP original)', lic: 'CC BY-NC 2.5 MX (citar a CONABIO)',
       escala: '1:1 000 000', resp: 'CONABIO', fuente: 'García, E. (1998). Climas, escala 1:1 000 000. CONABIO.',
       linaje: 'clima1mgw.shp simplificado (Douglas-Peucker 0.006°): 1 114 341 → 72 235 vértices, 1 182 polígonos. Textos del DBF recodificados. Para escalas pequeñas se dibujan dos versiones más simplificadas (0.025° y 0.01°).'
@@ -149,7 +149,7 @@ export const DATASETS = [
     meta: testMeta({
       id: 'REF-CONANP-ANP-2020', temas: 'Conservación · Áreas naturales protegidas',
       resumen: 'Las 182 áreas naturales protegidas de competencia federal, con categoría de manejo, superficie terrestre y marina, y fechas de decreto.',
-      pub: '2020-08', act: '2020-08', res: 'Simplificado a ~100 m para la web', crs: 'Original MEXICO ITRF 2008 (geográficas) · se muestra en WGS 84',
+      pub: '2020-08', act: '2020-08', ambito: 'República Mexicana (áreas federales)', res: 'Simplificado a ~100 m para la web', crs: 'Original MEXICO ITRF 2008 (geográficas) · se muestra en WGS 84',
       bbox: [11.97, 32.48, -118.63, -85.4], formato: 'Shapefile → GeoJSON', tam: '7.1 MB (SHP original)',
       lic: 'Uso libre citando la fuente (CONANP)', resp: 'SEMARNAT · CONANP',
       fuente: 'CONANP (2020). Áreas Naturales Protegidas Federales de la República Mexicana, agosto 2020.',
@@ -169,7 +169,7 @@ export const DATASETS = [
     meta: testMeta({
       id: 'QROO-CUENCAS', temas: 'Hidrología · Cuencas y subcuencas',
       resumen: 'Subcuencas de las regiones hidrológicas 32 (Yucatán Norte) y 33 (Yucatán Este) que cubren Quintana Roo, con tipo de cuenca, drenaje y superficie.',
-      pub: '', act: '', res: 'Simplificado a ~40 m para la web', crs: 'Original WGS 84 / UTM 16N (EPSG:32616) · se muestra en WGS 84',
+      pub: '', act: '', ambito: 'Estado de Quintana Roo, México', res: 'Simplificado a ~40 m para la web', crs: 'Original WGS 84 / UTM 16N (EPSG:32616) · se muestra en WGS 84',
       bbox: [17.82, 21.61, -89.42, -86.74], formato: 'Shapefile → GeoJSON', tam: '1.7 MB (SHP original)', lic: 'Por documentar',
       resp: 'Por documentar', fuente: 'Por documentar (subcuencas hidrológicas RH32 y RH33)',
       linaje: 'CuencasdeQRoo.shp reproyectado de UTM 16N a WGS 84 y simplificado (Douglas-Peucker 0.0004°): 106 230 → 17 517 vértices. 2 polígonos corregidos para que sean válidos. Se quitaron los campos internos layer y path.'

@@ -50,6 +50,7 @@ function build(text) {
 
 let deb = 0;
 function render() {
+  deb = 0;
   results.value = build(q.value);
   active.value = results.value.length ? 0 : -1;
   open.value = !!q.value.trim() && document.activeElement === input.value;
@@ -74,7 +75,11 @@ function onKey(e) {
   const n = results.value.length;
   if (e.key === 'ArrowDown' && n) { e.preventDefault(); setActive((active.value + 1) % n); }
   else if (e.key === 'ArrowUp' && n) { e.preventDefault(); setActive((active.value - 1 + n) % n); }
-  else if (e.key === 'Enter') { e.preventDefault(); run(active.value); }
+  else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (deb) { clearTimeout(deb); deb = 0; render(); } // resultados de lo último que se escribió, no de la búsqueda anterior
+    run(active.value);
+  }
   else if (e.key === 'Escape') { if (open.value) { e.stopPropagation(); close(); } else input.value.blur(); }
 }
 

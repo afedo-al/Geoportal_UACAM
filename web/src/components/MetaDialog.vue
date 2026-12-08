@@ -86,7 +86,7 @@ function onMap() {
             <span class="box"></span>
             <span class="e">{{ Math.abs(m.bbox[3]).toFixed(2) }}° O</span><span class="s">{{ m.bbox[0].toFixed(2) }}° N</span>
           </div>
-          <KeyValues :rows="[['Escala', m.escala], ['Resolución o precisión', m.res], ['Sistema de referencia', m.crs, true], ['Ámbito geográfico', 'Estado de Campeche, México']]" />
+          <KeyValues :rows="[['Escala', m.escala], ['Resolución o precisión', m.res], ['Sistema de referencia', m.crs, true], ['Ámbito geográfico', m.ambito || 'Estado de Campeche, México']]" />
         </StudyCard>
 
         <StudyCard title="Calidad y linaje" icon="shield-check">
@@ -95,7 +95,7 @@ function onMap() {
         </StudyCard>
 
         <StudyCard title="Distribución" icon="download">
-          <KeyValues :rows="[['Formato', m.formato], ['Tamaño aproximado', m.tam], ['Servicios WMS / WFS', 'Fase posterior (fuera del MVP)'], ['Enlace de consulta', `/estudios/${m.id.toLowerCase()}`, true]]" />
+          <KeyValues :rows="[['Formato', m.formato], ['Tamaño aproximado', m.tam], ['Servicios WMS / WFS', 'Fase posterior (fuera del MVP)'], ['Enlace de consulta', 'Fase posterior (con el servidor de publicación)']]" />
         </StudyCard>
 
         <StudyCard title="Punto de contacto" icon="building-2">

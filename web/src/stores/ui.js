@@ -40,6 +40,7 @@ export function startTask(label) {
 
 /* ---------------- confirmación ---------------- */
 export function confirmAction({ title, text, ok = 'Confirmar', danger = false }) {
+  ui.confirm?.resolve(false); // una confirmación nueva cancela la que siguiera abierta
   return new Promise(resolve => { ui.confirm = { title, text, ok, danger, resolve }; });
 }
 

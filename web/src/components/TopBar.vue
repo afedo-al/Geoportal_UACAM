@@ -58,7 +58,7 @@ const NAV = [
 const visibleNav = computed(() => NAV.filter(n => !n.admin || session.admin));
 const task = computed(() => ui.tasks.at(-1)?.label || '');
 /* Iniciales sin el título (Dra., Mtro., Ing.…) */
-const initials = computed(() => session.admin?.name.split(/\s+/).filter(w => w && !w.endsWith('.')).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '');
+const initials = computed(() => String(session.admin?.name || '').split(/\s+/).filter(w => w && !w.endsWith('.')).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '');
 
 function mobileMenu(e) {
   openMenu(e.currentTarget, visibleNav.value.map(n => ({ act: n.to, icon: n.icon, label: n.label + (n.long || '') })), {
