@@ -228,11 +228,12 @@ export const styleFields = (e, onlyNumeric = true) => {
   const keys = [...new Set(features.slice(0, 500).flatMap(f => Object.keys(f.properties || {})))];
   return onlyNumeric ? keys.filter(k => isNumericField(features, k)) : keys;
 };
-/* Simbología original de la capa: la que declara su definición o, en las capas de la sesión, la inicial */
-export const originalStyleOf = e => cleanStyle(e?.def?.symbology || e?.originalStyle || defaultStyle);
+/* Simbología original de la capa: la que guardó la administración para una capa publicada, la que declara su
+   definición o, en las capas de la sesión, la inicial */
+export const originalStyleOf = e => cleanStyle(e?.serverStyle || e?.def?.symbology || e?.originalStyle || defaultStyle);
 /* La que se está usando: la editada si existe; si no, la original. Así el panel abre con lo que se ve en el mapa. */
 export const styleConfigOf = e => (e?.styleConfig ? cleanStyle(e.styleConfig) : originalStyleOf(e));
-export const hasCustomStyle = e => !!e?.styleConfig && (e.kind !== 'session' || JSON.stringify(cleanStyle(e.styleConfig)) !== JSON.stringify(originalStyleOf(e)));
+export const hasCustomStyle = e => !!e?.styleConfig && ((e.kind !== 'session' && !e.serverStyle) || JSON.stringify(cleanStyle(e.styleConfig)) !== JSON.stringify(originalStyleOf(e)));
 
 /* Los estudios del lote que aún no son capa del mapa («lote:c1») se resuelven con el mismo formato de ficha */
 export const entryById = id => layers.entries.find(e => e.id === id) || studyEntry(id);
@@ -291,10 +292,14 @@ function publishedEntry(c) {
     meta: publishedMeta(c)
   };
   const e = {
-    id: def.id, kind: 'dataset', remote: true, group: 'publicadas', name: def.name, visible: false, loading: false, error: null,
+    id: def.id, kind: 'dataset', remote: true, layerKey: c.layerKey || '', group: 'publicadas', name: def.name, visible: false, loading: false, error: null,
     sym: def.sym, def: markRaw(def), metaRecord: { ...def.meta }, geojson: null, count: c.entidades || 0, edited: false, hidden: false,
-    styleConfig: c.simbologia || savedStyle(def.id) ? cleanStyle(c.simbologia || savedStyle(def.id)) : null, olLayer: markRaw(createVectorLayer({ id: def.id, zIndex: def.zIndex, visible: false, style: () => null }))
+    // La simbología del servidor es la de todos; la que alguien guardó en su navegador va por encima
+    serverStyle: c.simbologia && typeof c.simbologia === 'object' ? cleanStyle(c.simbologia) : null,
+    styleConfig: null, olLayer: markRaw(createVectorLayer({ id: def.id, zIndex: def.zIndex, visible: false, style: () => null }))
   };
+  const local = savedStyle(def.id);
+  e.styleConfig = local ? cleanStyle(local) : e.serverStyle;
   e.olLayer.setStyle(styleFnOf(e));
   return e;
 }
@@ -321,6 +326,7 @@ async function syncPublished() {
         bbox: c.bbox,
         layerKey: c.layerKey,
         version: c.version,
+        simbologia: c.simbologia || null,
         versiones: reviewDemo.versions(c.layerKey)
       }));
     } catch { list = []; }
@@ -540,8 +546,17 @@ function legendSym(e, config) {
 export async function resetLayerStyle(id) {
   const e = entryById(id);
   if (!e) return false;
+  const shared = e.remote && hasApi() && session.admin?.rol === 'admin';   // la administración la restablece para todos
+  if (shared) {
+    try { await api(`/capas/${encodeURIComponent(id.slice(4))}/estilo`, { method: 'PUT', json: { simbologia: null } }); }
+    catch (err) { showToast('error', 'No se restableció la simbología', err.detalle || err.message); return false; }
+    e.serverStyle = null;
+  }
   if (e.kind === 'session') {
     e.styleConfig = cleanStyle(e.originalStyle);
+    e.sym = legendSym(e, e.styleConfig);
+  } else if (e.serverStyle) {                   // capa publicada con estilo del servidor: vuelve a ese
+    e.styleConfig = e.serverStyle;
     e.sym = legendSym(e, e.styleConfig);
   } else {
     e.styleConfig = null;
@@ -550,10 +565,6 @@ export async function resetLayerStyle(id) {
   const all = store.get(STYLE_KEY, {});
   if (all && typeof all === 'object' && id in all) { delete all[id]; store.set(STYLE_KEY, all); }
   e.olLayer.setStyle(styleFnOf(e));
-  if (e.remote && hasApi() && session.admin?.rol === 'admin') {
-    try { await api(`/capas/${encodeURIComponent(id.slice(4))}/estilo`, { method: 'PUT', json: { simbologia: null } }); }
-    catch (err) { showToast('error', 'Restablecida solo en este navegador', err.detalle || err.message); return false; }
-  }
   showToast('success', 'Simbología original restablecida', 'La capa vuelve a dibujarse como fue publicada.');
   return true;
 }
@@ -570,6 +581,9 @@ export async function saveLayerStyle(id, values) {
   if (shared) {
     try {
       await api(`/capas/${encodeURIComponent(id.slice(4))}/estilo`, { method: 'PUT', json: { simbologia: config } });
+      e.serverStyle = config;
+      const all = store.get(STYLE_KEY, {});      // ya es la de todos: sin copia local que tape cambios futuros
+      if (all && typeof all === 'object' && id in all) { delete all[id]; store.set(STYLE_KEY, all); }
     } catch (err) {
       showToast('error', 'Estilo guardado solo en este navegador', err.detalle || err.message);
       return false;

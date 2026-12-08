@@ -348,7 +348,7 @@ function checkPublishedVersion(it) {
   const title = 'Ya existe una capa publicada con este nombre';
   it.checks = it.checks.filter(c => c[1] !== title);
   const key = layerKey(it.layerName);
-  const prev = !hasApi() ? reviewDemo?.findPublished(key) : layers.entries.find(e => e.remote && layerKey(e.name) === key);
+  const prev = !hasApi() ? reviewDemo?.findPublished(key) : layers.entries.find(e => e.remote && (e.layerKey || layerKey(e.name)) === key);
   it.previous = prev ? { titulo: prev.titulo || prev.name } : null;
   if (!prev) { it.updateMode = null; return; }
   if (!it.updateMode) it.updateMode = 'actualizar';
