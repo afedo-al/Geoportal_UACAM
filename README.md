@@ -44,6 +44,7 @@ Detalle en [Limitaciones y hoja de ruta](#limitaciones-y-hoja-de-ruta).
 ## Índice
 
 - [Características](#características)
+- [Capas de referencia](#capas-de-referencia)
 - [Arquitectura](#arquitectura)
 - [Inicio rápido](#inicio-rápido)
 - [Guía de arranque en Windows](#guía-de-arranque-en-windows)
@@ -66,12 +67,13 @@ Detalle en [Limitaciones y hoja de ruta](#limitaciones-y-hoja-de-ruta).
 - Lista de estudios del catálogo con acceso a su ficha.
 
 **Mapa** (`#/`)
-- Capas que se encienden y apagan.
-- Tres mapas base: **Sin límites** (predeterminado: calles, carreteras y nombres de lugares, sin líneas administrativas), **Satélite** y **Topográfico**.
+- Capas que se encienden y apagan: cinco [capas de referencia](#capas-de-referencia) (municipios, entidades, climas, áreas naturales protegidas y cuencas) y las que publique el CEDESU.
+- Tres mapas base: **Sin límites** (predeterminado: calles, carreteras y nombres de lugares, sin líneas administrativas), **Satélite** y **Topográfico**. Con «Sin límites» se muestra el logo de MapTiler, que exige su plan gratuito.
+- Niveles de detalle: alejado, las capas pesadas se dibujan con geometrías más simplificadas sin que se note.
 - Consulta de atributos de cada entidad y herramientas de medición de distancias y áreas.
 - Búsqueda de lugares de Campeche, capas y coordenadas.
 - Coordenadas en WGS 84 y UTM 15N/16N.
-- Simbología al estilo de QGIS. El panel abre con la **simbología original de la capa** (por ejemplo, municipios graduados por densidad con sus cortes manuales, o climas agrupados por reglas) y permite cambiar solo sus propiedades; una insignia indica si es la original o una modificada, y «Restablecer original» la recupera. Tipos: **Símbolo único**, **Categorizado** (un color por valor), **Graduado** (rampas de color, cortes manuales de la capa o cinco métodos —intervalo igual, cuantil, cortes naturales de Jenks, desviación estándar y cortes redondeados—, de 2 a 9 clases, histograma con los cortes y tabla de clases con recuento y casilla para ocultar cada una) y **Por reglas** (cada grupo es una expresión sobre un campo). La leyenda de la capa refleja la simbología aplicada.
+- Simbología al estilo de QGIS. El panel abre con la **simbología original de la capa** (por ejemplo, municipios graduados por densidad con sus cortes manuales, o climas agrupados por reglas) y permite cambiar solo sus propiedades; una insignia indica si es la original o una modificada, y «Restablecer original» la recupera. Tipos: **Símbolo único**, **Categorizado** (un color por valor), **Graduado** (rampas de color, cortes manuales de la capa o cinco métodos —intervalo igual, cuantil, cortes naturales de Jenks, desviación estándar y cortes redondeados—, de 2 a 9 clases, histograma con los cortes y tabla de clases con recuento y casilla para ocultar cada una) y **Por reglas** (cada grupo es una expresión sobre un campo). La leyenda de la capa refleja la simbología aplicada. En Categorizado caben 100 valores con color; si un campo tiene más, un aviso dice cuántos valores y entidades quedan sin color, y la tabla cierra con una fila «Otros N valores».
 
 **Catálogo** (`#/catalogo`)
 - Búsqueda por título, tema o fuente y filtros por tema y año.
@@ -94,6 +96,68 @@ Detalle en [Limitaciones y hoja de ruta](#limitaciones-y-hoja-de-ruta).
 - Lista de cargas con totales por estado, detalle con el reporte de la revisión automática, archivos, historial y vista previa.
 - Estados: recibida, en revisión, requiere corrección, aprobada, publicada y archivada, con nota obligatoria al devolver o archivar.
 - Al publicar una nueva versión se archiva la anterior de la misma capa; solo las archivadas se pueden eliminar. Aprobar, publicar y archivar en el servidor es la fase E; mientras tanto ese flujo solo funciona en el modo local de desarrollo.
+
+## Capas de referencia
+
+El mapa trae cinco capas de referencia para probar la consulta, la simbología y el rendimiento mientras llegan los datos del CEDESU. Están en `web/public/data/`, se declaran en [`web/src/lib/datasets.js`](web/src/lib/datasets.js) con su simbología original y su ficha, y se descargan solo al encenderlas.
+
+| Capa | Entidades | Simbología original | Fuente | Licencia |
+|---|---:|---|---|---|
+| Municipios de Quintana Roo (2015) | 11 | Graduado por densidad de población (`DEN`) con cortes manuales | Por documentar (cartografía regional) | Por documentar |
+| Entidades federativas | 32 | Símbolo único, solo contorno | Por documentar (cartografía nacional) | Por documentar |
+| Climas de México (Köppen-García) | 1 182 | Por reglas: 6 grupos climáticos sobre `CLIMA_TIPO` | García (1998), CONABIO, escala 1:1 000 000 | CC BY-NC 2.5 MX, citando a CONABIO |
+| Áreas naturales protegidas federales (2020) | 182 | Por reglas: 6 categorías de manejo sobre `CAT_MANEJO` | CONANP, agosto de 2020 | Uso libre citando a la CONANP |
+| Cuencas hidrológicas de Quintana Roo | 11 | Por reglas: 4 cuencas sobre `CUENCA` (regiones hidrológicas 32 y 33) | Por documentar | Por documentar |
+
+| Archivo | Tamaño | Comprimido (Brotli) | Vértices |
+|---|---:|---:|---:|
+| `municipios_qroo_2015.geojson` | 277 KB | 50 KB | 13 481 |
+| `mexico_entidades.geojson` | 666 KB | 100 KB | 31 524 |
+| `climas_conabio_1m.geojson` | 2 005 KB | 275 KB | 72 235 |
+| `anp_federales_2020.geojson` | 675 KB | 129 KB | 28 206 |
+| `cuencas_qroo.geojson` | 361 KB | 60 KB | 17 517 |
+
+En las ANP, el campo `CAT_DECRET` tiene 23 variantes escritas de forma inconsistente; por eso la simbología usa `CAT_MANEJO`, que tiene seis valores limpios (RB, PN, APFF, APRN, MN y SANT).
+
+### Cómo se prepararon
+
+Cada capa salió de un Shapefile de QGIS con el mismo proceso, registrado en el linaje de su ficha:
+
+1. **Reproyección a WGS 84** cuando hacía falta: municipios y cuencas venían en UTM 16N (EPSG:32616); las ANP, en ITRF 2008 geográfico, que equivale a WGS 84 para el visor y se dejó sin transformar.
+2. **Simplificación Douglas-Peucker** para la web: 0.0004° (~40 m) en municipios y cuencas, 0.001° (~100 m) en ANP, 0.004° (~400 m) en entidades y 0.006° (~600 m) en climas.
+3. **Coordenadas a 5 decimales** (~1 m) y **geometrías válidas**: al redondear después de simplificar quedaban polígonos que se cruzaban o anillos con muy pocos puntos (19 en total). Se ajustaron a la rejilla de 5 decimales con `make_valid` y `set_precision` de Shapely; los atributos no cambian y el área varía menos de 0.0001 %.
+4. **Campos internos fuera**: en cuencas se quitaron `layer` y `path`, que guardaban la ruta de una carpeta en la computadora de quien hizo el archivo.
+
+### Niveles de detalle
+
+Al ver todo el país, las capas con muchos vértices se dibujan con versiones más simplificadas de su geometría. Cada nivel es un GeoJSON aparte con las mismas entidades en el mismo orden y sin atributos, y se usa solo cuando un píxel ya es más grande que lo que se simplificó, así que no se nota. La entidad, sus atributos y la consulta por clic no cambian, y si un nivel no carga se dibuja la geometría completa.
+
+| Capa | Lejos (más de 3 000 m/px, zoom < 5.7) · 0.025° | Región (más de 1 200 m/px, zoom < 7) · 0.01° | Cerca |
+|---|---:|---:|---:|
+| Climas | 27 651 vértices (`_z5`) | 51 176 (`_z6`) | 72 235 |
+| ANP | 6 007 (`_z5`) | 8 631 (`_z6`) | 28 206 |
+| Entidades | 4 989 (`_z5`) | 9 744 (`_z6`) | 31 524 |
+
+Medido al cambiar el zoom a escala nacional con las cinco capas encendidas, alternando en la misma sesión: de 50 a 27 ms por cuadro. Climas sola pasó de 53 a 20 ms. Lo que queda de Climas (~15 ms) se debe a sus 1 182 polígonos, no a sus vértices; se resolverá con teselas vectoriales de Martin (fase F).
+
+Para darle niveles a otra capa, se generan los archivos con el mismo orden de entidades y se declaran en su definición:
+
+```js
+lod: [
+  { url: `${DATA}mi_capa_z5.geojson`, minResolution: 3000 },   // más alejado primero
+  { url: `${DATA}mi_capa_z6.geojson`, minResolution: 1200 }
+],
+```
+
+Si un archivo no tiene el mismo número de entidades que la capa, ese nivel se ignora.
+
+### Agregar una capa de referencia
+
+1. Convertir el Shapefile a GeoJSON en WGS 84, simplificarlo para la web y validar sus geometrías (pasos de [Cómo se prepararon](#cómo-se-prepararon)).
+2. Copiarlo a `web/public/data/`.
+3. Declararlo en `DATASETS` de [`web/src/lib/datasets.js`](web/src/lib/datasets.js) con `id`, `name`, `url`, `zIndex` (orden de dibujo), `label`, `style`, `tip`, `legend`, `symbology` (la original, en el formato del panel) y `meta` (la ficha: fuente, licencia, sistema de referencia, extensión y linaje).
+4. Si tiene decenas de miles de vértices, agregarle niveles de detalle.
+5. `npm run verify` y revisarla en el mapa: que se dibuje en su lugar, que el clic muestre sus atributos y que la simbología abra como «Original de la capa».
 
 ## Arquitectura
 
@@ -631,18 +695,18 @@ Interfaz, desde `web/`:
 npm test
 ```
 
-Son 61 pruebas unitarias con `node --test`, sin dependencias adicionales:
+Son 64 pruebas unitarias con `node --test`, sin dependencias adicionales:
 
 | Archivo | Qué cubre |
 |---|---|
 | `coords.test.js` | Validación de latitud, longitud y altitud. |
 | `geo.test.js` | Conversión WGS 84 y UTM, lectura de coordenadas, escalas y áreas. |
-| `excel-points.test.js` | Detección de grados o UTM en las filas de un Excel. |
+| `excel-points.test.js` | Detección de grados o UTM en las filas de un Excel, y lectura de la hora y la fecha de sus celdas. |
 | `format.test.js` | Formatos, firmas de archivo, URL de fotos y neutralización de fórmulas. |
 | `studyinfo.test.js` | Tema sugerido a partir del nombre y los campos de la capa. |
 | `review-demo.test.js` | Flujo de revisión local, versiones, archivado y eliminación. |
 | `gps-layer.test.js` | Conversión de puntos a capa. |
-| `point-ids.test.js` | Identificadores de punto válidos y únicos. |
+| `point-ids.test.js` | Identificadores de punto válidos y únicos, y el siguiente identificador sin repetir. |
 | `basemap-style.test.js` | Fuentes del estilo de MapTiler cambiadas por las del sitio y URL del estilo. |
 | `classify.test.js` | Métodos de clasificación de la simbología (intervalo igual, cuantil, Jenks, desviación estándar, cortes redondeados), rampas, etiquetas, histograma, categorías, colores distintos por categoría, cortes manuales y reglas. |
 
@@ -652,7 +716,7 @@ Servicio de publicación, desde `backend/` con Docker:
 docker compose run --rm api python manage.py test
 ```
 
-Son 125 pruebas: sesiones, bloqueo por intentos, roles, CSRF, bitácora, puntos, lotes, fotografías, geometría PostGIS, tareas con Redis, cargas (formatos, rechazos y conversión con GDAL) y antivirus ([detalle](backend/README.md#pruebas)). Con el ClamAV de Compose corre además la detección real de la firma de prueba EICAR.
+Son 130 pruebas: sesiones, bloqueo por intentos, roles, CSRF, bitácora, puntos, lotes, fotografías, geometría PostGIS, tareas con Redis, cargas (formatos, rechazos y conversión con GDAL) y antivirus ([detalle](backend/README.md#pruebas)). Con el ClamAV de Compose corre además la detección real de la firma de prueba EICAR.
 
 La integración continua ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre en cada push y pull request a `main`: `npm run verify` para la interfaz, y para el servicio las migraciones, las pruebas y `check --deploy` dentro de `python:3.12-slim-trixie` (GDAL 3.10) con PostGIS 16 y Redis 7.4. Allí el antivirus se prueba con un clamd falso que habla el mismo protocolo.
 
@@ -686,7 +750,7 @@ No hay pruebas automatizadas de las vistas de la interfaz ni de integración con
     ├── index.html
     ├── vite.config.js              # CSP, compresión, preload y proxy de desarrollo
     ├── .env.local                  # Clave y estilo de MapTiler (no se versiona)
-    ├── public/data/                # Capas de ejemplo en GeoJSON
+    ├── public/data/                # Capas de referencia en GeoJSON y sus niveles de detalle (_z5, _z6)
     ├── src/
     │   ├── main.js, App.vue, router.js, config.js
     │   ├── views/                  # Inicio, Mapa, Catálogo, Carga, Captura GPS, Revisión
@@ -700,6 +764,7 @@ No hay pruebas automatizadas de las vistas de la interfaz ni de integración con
     │   │   ├── vector-basemap.js   # Capas de mapa base (estilo vectorial de MapTiler o teselas)
     │   │   ├── basemap-style.js    # Fuentes del estilo de MapTiler y URL del estilo
     │   │   ├── classify.js         # Clasificación de la simbología (métodos de QGIS, rampas, categorías)
+    │   │   ├── datasets.js         # Capas de referencia: simbología original, ficha y niveles de detalle
     │   │   ├── studyinfo.js        # Metadatos que declaran los archivos
     │   │   ├── review-demo.js      # Flujo de revisión local de desarrollo
     │   │   └── geo.js, coords.js, format.js, ...
@@ -717,7 +782,8 @@ Limitaciones actuales:
 - **No probado en un servidor real:** gunicorn, el worker y ClamAV como servicios del sistema, PostgreSQL con PostGIS fuera de Docker y el despliegue con TLS. Todo se probó en local con Docker Compose y en la integración continua.
 - **El worker no está aislado de la red;** se hará en el despliegue (fase G).
 - **Clave de MapTiler de desarrollo:** está restringida a `localhost` y `127.0.0.1`; al publicar hay que agregar el dominio real. Sin clave, el mapa usa «Satélite».
-- **Capas de ejemplo.** Las de `web/public/data/` son de ejemplo; la de climas cita a CONABIO y las de municipios y entidades tienen su procedencia por documentar.
+- **Capas de referencia.** Las de `web/public/data/` son de referencia, no del CEDESU. Climas cita a CONABIO y las ANP a la CONANP; municipios, entidades y cuencas tienen su fuente y licencia por documentar.
+- **Climas a escala nacional:** con las cinco capas encendidas, cada cambio de zoom tarda unos 27 ms (Climas sola, unos 15 ms, por sus 1 182 polígonos). Con una o dos capas el mapa va fluido; lo resuelven las teselas de Martin (fase F).
 - La vista previa de GeoTIFF llegará al publicar rásteres.
 - No hay pruebas automatizadas de las vistas de la interfaz ni de integración con navegador.
 
@@ -727,7 +793,7 @@ Hoja de ruta según el documento de arquitectura ([docs/pendientes-y-plan-arquit
 2. **Fase F · Teselas MVT con Martin:** solo de datos publicados, por escala, con caché en nginx.
 3. **Fase G · Operación y entrega:** TLS, respaldos, monitoreo, segundo factor, guía de operación y pruebas de aceptación con el CEDESU.
 4. **Fases A y B · Medición y renderizado** con capas pesadas reales del CEDESU (no dependen del servidor).
-5. Definir la licencia del proyecto y documentar la procedencia de las capas de ejemplo.
+5. Definir la licencia del proyecto y documentar la procedencia de las capas de referencia.
 
 Fuera de alcance en esta etapa: análisis especializados sobre los mapas, registro de recorridos y conexión con sistemas de otras instituciones.
 

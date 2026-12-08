@@ -122,7 +122,7 @@ En Git Bash para Windows antepón `MSYS_NO_PATHCONV=1` a ese último comando: si
 .venv/Scripts/python manage.py test
 ```
 
-Son 125 pruebas. Cubren:
+Son 130 pruebas. Cubren:
 
 | Área | Qué se prueba |
 |---|---|
