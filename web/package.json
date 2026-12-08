@@ -12,6 +12,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "vite build && vite preview",
+    "cuenta": "node scripts/cuenta-local.mjs",
     "test": "node --test tests/*.test.js",
     "verify": "npm test && npm run build"
   },

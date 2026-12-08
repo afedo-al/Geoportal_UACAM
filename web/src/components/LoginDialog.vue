@@ -77,7 +77,12 @@ async function submit() {
           <input id="otpCode" ref="codeEl" v-model="code" class="input mono" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required aria-describedby="otpHint">
           <span id="otpHint" class="hint">Los 6 dígitos que muestra tu aplicación de autenticación.</span></div>
         <p v-if="error" id="loginError" class="error-text login-error" role="alert"><Icon name="alert-circle" />{{ error }}</p>
-        <div v-if="session.demo" class="callout demo">
+        <div v-if="session.demo?.local" class="callout" :class="session.demo.configurada ? 'info' : 'demo'">
+          <Icon :name="session.demo.configurada ? 'shield-check' : 'alert-triangle'" />
+          <span v-if="session.demo.configurada"><b>Modo local sin servidor.</b> Entra con la cuenta de administración configurada en este equipo. La contraseña se comprueba contra su huella cifrada; nunca se guarda.</span>
+          <span v-else><b>No hay cuenta local.</b> En la carpeta <code>web</code>, ejecuta <code>npm run cuenta</code> y reinicia <code>npm run dev</code>.</span>
+        </div>
+        <div v-else-if="session.demo" class="callout demo">
           <Icon name="shield-check" />
           <span><b>Cuenta de demostración (administración).</b> Usuario <code>{{ session.demo.usuario }}</code> o correo <code>{{ session.demo.correo }}</code>, contraseña <code>{{ session.demo.contrasena }}</code>.
             <template v-if="session.demo.local">Se valida en este navegador porque no hay servidor: solo existe en desarrollo y no protege nada.</template>
